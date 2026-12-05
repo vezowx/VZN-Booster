@@ -1,68 +1,80 @@
+using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace VznBooster.Core.Cleaning;
 
-/// <param name="Samples">Até 20 caminhos de exemplo. Contêm o nome de usuário: mascarar na exibição/exportação.</param>
-/// <param name="SkippedCount">Arquivos que sumiram ou não puderam ser lidos durante a varredura.</param>
-public sealed record CategoryScanResult(
-    CleanCategory Category, bool RootsFound, int ItemCount, long TotalBytes,
-    int SkippedCount, IReadOnlyList<string> Samples, TimeSpan Duration);
-
-/// <summary>Somente leitura: nunca apaga nada. O tamanho é uma ESTIMATIVA (o resultado real só existe após a limpeza).</summary>
 public sealed class CleanScanner
 {
-    private const int SampleSize = 20;
-    private readonly IRecycleBin _recycleBin;
+	private const int SampleSize = 20;
 
-    public CleanScanner(IRecycleBin? recycleBin = null) => _recycleBin = recycleBin ?? new WindowsRecycleBin();
+	private readonly IRecycleBin _recycleBin;
 
-    public Task<IReadOnlyList<CategoryScanResult>> ScanAsync(
-        IReadOnlyList<CleanCategory> categories, IProgress<string>? progress = null, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(categories);
-        return Task.Run<IReadOnlyList<CategoryScanResult>>(() =>
-        {
-            var results = new List<CategoryScanResult>();
-            foreach (var cat in categories)
-            {
-                ct.ThrowIfCancellationRequested();
-                progress?.Report(cat.Name);
-                results.Add(ScanOne(cat, ct));
-            }
-            return results;
-        }, ct);
-    }
+	public CleanScanner(IRecycleBin? recycleBin = null)
+	{
+		_recycleBin = recycleBin ?? new WindowsRecycleBin();
+	}
 
-    private CategoryScanResult ScanOne(CleanCategory cat, CancellationToken ct)
-    {
-        var sw = Stopwatch.StartNew();
+	public Task<IReadOnlyList<CategoryScanResult>> ScanAsync(IReadOnlyList<CleanCategory> categories, IProgress<string>? progress = null, CancellationToken ct = default(CancellationToken))
+	{
+		IReadOnlyList<CleanCategory> categories2 = categories;
+		IProgress<string> progress2 = progress;
+		ArgumentNullException.ThrowIfNull(categories2, "categories");
+		return Task.Run((Func<IReadOnlyList<CategoryScanResult>>)delegate
+		{
+			List<CategoryScanResult> list = new List<CategoryScanResult>();
+			foreach (CleanCategory item in categories2)
+			{
+				ct.ThrowIfCancellationRequested();
+				progress2?.Report(item.Name);
+				list.Add(ScanOne(item, ct));
+			}
+			return list;
+		}, ct);
+	}
 
-        if (cat.IsRecycleBin)
-        {
-            var info = _recycleBin.Query();
-            return info is null
-                ? new CategoryScanResult(cat, false, 0, 0, 0, Array.Empty<string>(), sw.Elapsed)
-                : new CategoryScanResult(cat, true, (int)Math.Min(int.MaxValue, info.Items), info.Bytes, 0, Array.Empty<string>(), sw.Elapsed);
-        }
-
-        var found = cat.Roots.Any(Directory.Exists);
-        if (cat.Roots.Count == 0 || !found)
-            return new CategoryScanResult(cat, found, 0, 0, 0, Array.Empty<string>(), sw.Elapsed);
-
-        var validator = new CleanPathValidator(cat.Roots);
-        int count = 0, skipped = 0;
-        long bytes = 0;
-        var samples = new List<string>(SampleSize);
-        foreach (var f in CleanEnumerator.EnumerateFiles(cat, validator, ct))
-        {
-            try
-            {
-                bytes += f.Length;
-                count++;
-                if (samples.Count < SampleSize) samples.Add(f.FullName);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { skipped++; }
-        }
-        return new CategoryScanResult(cat, true, count, bytes, skipped, samples, sw.Elapsed);
-    }
+	private CategoryScanResult ScanOne(CleanCategory cat, CancellationToken ct)
+	{
+		Stopwatch stopwatch = Stopwatch.StartNew();
+		if (cat.IsRecycleBin)
+		{
+			RecycleBinInfo recycleBinInfo = _recycleBin.Query();
+			if ((object)recycleBinInfo != null)
+			{
+				return new CategoryScanResult(cat, RootsFound: true, (int)Math.Min(2147483647L, recycleBinInfo.Items), recycleBinInfo.Bytes, 0, Array.Empty<string>(), stopwatch.Elapsed);
+			}
+			return new CategoryScanResult(cat, RootsFound: false, 0, 0L, 0, Array.Empty<string>(), stopwatch.Elapsed);
+		}
+		bool flag = cat.Roots.Any(Directory.Exists);
+		if (cat.Roots.Count == 0 || !flag)
+		{
+			return new CategoryScanResult(cat, flag, 0, 0L, 0, Array.Empty<string>(), stopwatch.Elapsed);
+		}
+		CleanPathValidator validator = new CleanPathValidator(cat.Roots);
+		int num = 0;
+		int num2 = 0;
+		long num3 = 0L;
+		List<string> list = new List<string>(20);
+		foreach (FileInfo item in CleanEnumerator.EnumerateFiles(cat, validator, ct))
+		{
+			try
+			{
+				num3 += item.Length;
+				num++;
+				if (list.Count < 20)
+				{
+					list.Add(item.FullName);
+				}
+			}
+			catch (Exception ex) when (((ex is IOException || ex is UnauthorizedAccessException) ? 1 : 0) != 0)
+			{
+				num2++;
+			}
+		}
+		return new CategoryScanResult(cat, RootsFound: true, num, num3, num2, list, stopwatch.Elapsed);
+	}
 }

@@ -1,48 +1,58 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Net;
 using System.Net.NetworkInformation;
 
 namespace VznBooster.Core.Networking;
 
-public sealed record NetworkAdapterInfo(
-    string Id, string Name, string Description, string Type, string Status,
-    double? LinkSpeedMbps, IReadOnlyList<string> DnsServers, IReadOnlyList<string> Gateways,
-    int? InterfaceIndex, DnsConfigSource DnsSource, IReadOnlyList<string> StaticDnsServers);
-
-public interface IAdapterSource
-{
-    IReadOnlyList<NetworkAdapterInfo> ReadAll();
-}
-
-public sealed class SystemAdapterSource : IAdapterSource
-{
-    public IReadOnlyList<NetworkAdapterInfo> ReadAll() => NetworkAdapterReader.ReadAll();
-}
-
-/// <summary>Leitura somente-leitura dos adaptadores via API gerenciada. Lista vazia pode significar "nenhum" ou "não disponível".</summary>
 public static class NetworkAdapterReader
 {
-    public static IReadOnlyList<NetworkAdapterInfo> ReadAll()
-    {
-        var list = new List<NetworkAdapterInfo>();
-        foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
-        {
-            if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
-            var dns = new List<string>();
-            var gateways = new List<string>();
-            int? index = null;
-            try
-            {
-                var props = ni.GetIPProperties();
-                dns.AddRange(props.DnsAddresses.Select(a => a.ToString()));
-                gateways.AddRange(props.GatewayAddresses.Select(g => g.Address.ToString()));
-                index = props.GetIPv4Properties().Index;
-            }
-            catch (NetworkInformationException) { /* IPv4 ou propriedades indisponíveis para este adaptador */ }
-
-            var (source, statics) = DnsConfigReader.Read(ni.Id);
-            double? speed = ni.Speed > 0 ? ni.Speed / 1_000_000.0 : null;
-            list.Add(new NetworkAdapterInfo(ni.Id, ni.Name, ni.Description, ni.NetworkInterfaceType.ToString(),
-                ni.OperationalStatus.ToString(), speed, dns, gateways, index, source, statics));
-        }
-        return list;
-    }
+	public static IReadOnlyList<NetworkAdapterInfo> ReadAll()
+	{
+		List<NetworkAdapterInfo> list = new List<NetworkAdapterInfo>();
+		NetworkInterface[] allNetworkInterfaces = NetworkInterface.GetAllNetworkInterfaces();
+		foreach (NetworkInterface networkInterface in allNetworkInterfaces)
+		{
+			if (networkInterface.NetworkInterfaceType == NetworkInterfaceType.Loopback)
+			{
+				continue;
+			}
+			List<string> list2 = new List<string>();
+			List<string> list3 = new List<string>();
+			List<string> list4 = new List<string>();
+			int? interfaceIndex = null;
+			try
+			{
+				IPInterfaceProperties iPProperties = networkInterface.GetIPProperties();
+				list2.AddRange(iPProperties.DnsAddresses.Select((IPAddress a) => a.ToString()));
+				list3.AddRange(iPProperties.GatewayAddresses.Select((GatewayIPAddressInformation g) => g.Address.ToString()));
+				list4.AddRange(iPProperties.UnicastAddresses.Select((UnicastIPAddressInformation a) => a.Address.ToString()));
+				interfaceIndex = iPProperties.GetIPv4Properties().Index;
+			}
+			catch (NetworkInformationException)
+			{
+			}
+			(DnsConfigSource Source, IReadOnlyList<string> Servers) tuple = DnsConfigReader.Read(networkInterface.Id);
+			DnsConfigSource item = tuple.Source;
+			IReadOnlyList<string> item2 = tuple.Servers;
+			PhysicalAddress physicalAddress = networkInterface.GetPhysicalAddress();
+			object obj;
+			if (physicalAddress != null)
+			{
+				byte[] addressBytes = physicalAddress.GetAddressBytes();
+				if (addressBytes != null && addressBytes.Length > 0)
+				{
+					obj = string.Join(':', addressBytes.Select((byte b) => b.ToString("X2")));
+					goto IL_0161;
+				}
+			}
+			obj = null;
+			goto IL_0161;
+			IL_0161:
+			string macAddress = (string)obj;
+			double? linkSpeedMbps = ((networkInterface.Speed > 0) ? new double?((double)networkInterface.Speed / 1000000.0) : null);
+			list.Add(new NetworkAdapterInfo(networkInterface.Id, networkInterface.Name, networkInterface.Description, networkInterface.NetworkInterfaceType.ToString(), networkInterface.OperationalStatus.ToString(), linkSpeedMbps, list2, list3, interfaceIndex, item, item2, macAddress, list4));
+		}
+		return list;
+	}
 }

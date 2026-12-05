@@ -1,41 +1,79 @@
+using System;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using VznBooster.Desktop.Localization;
 using VznBooster.Desktop.Services;
 
 namespace VznBooster.Desktop.Views;
 
 public partial class LicenseWindow : Window
 {
-    private readonly LicenseService _license;
+	private readonly LicenseService _license;
 
-    public LicenseWindow(LicenseService license, string? chave, string? aviso)
-    {
-        InitializeComponent();
-        _license = license;
-        KeyBox.Text = chave ?? "";
-        StatusText.Text = aviso ?? "";
-        Loaded += (_, _) => KeyBox.Focus();
-    }
+	public LicenseWindow(LicenseService license, string? chave, string? aviso)
+	{
+		InitializeComponent();
+		_license = license;
+		KeyBox.Text = chave ?? "";
+		SetStatus(aviso ?? "", erro: true);
+		base.Loaded += delegate
+		{
+			KeyBox.Focus();
+			KeyBox.CaretIndex = KeyBox.Text.Length;
+		};
+	}
 
-    private async void Ativar_Click(object sender, RoutedEventArgs e)
-    {
-        var chave = KeyBox.Text.Trim();
-        if (chave.Length == 0) { StatusText.Text = "Digite a chave."; return; }
+	private void TitleBar_MouseDown(object sender, MouseButtonEventArgs e)
+	{
+		if (e.ChangedButton == MouseButton.Left && e.ButtonState == MouseButtonState.Pressed)
+		{
+			DragMove();
+		}
+	}
 
-        EnterButton.IsEnabled = false;
-        StatusText.Text = "Verificando...";
-        try
-        {
-            var (ok, msg) = await _license.LoginAsync(chave, motivo =>
-                MessageBox.Show(this, motivo + "\n\nMover a licença para este PC?", "VZN Booster",
-                    MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes);
+	private void Close_Click(object sender, RoutedEventArgs e)
+	{
+		Close();
+	}
 
-            if (ok) { DialogResult = true; return; }
-            StatusText.Text = msg; // mensagem já vem escrita para o cliente
-        }
-        catch (Exception)
-        {
-            StatusText.Text = "Sem conexão com o servidor de licenças. Verifique sua internet.";
-        }
-        finally { EnterButton.IsEnabled = true; }
-    }
+	private void SetStatus(string texto, bool erro)
+	{
+		StatusText.Text = texto;
+		StatusText.Foreground = (Brush)FindResource(erro ? "ErrorBrush" : "MutedBrush");
+	}
+
+	private async void Ativar_Click(object sender, RoutedEventArgs e)
+	{
+		string text = KeyBox.Text.Trim();
+		if (text.Length == 0)
+		{
+			SetStatus(Loc.T("Lic.EnterKey"), erro: true);
+			return;
+		}
+		EnterButton.IsEnabled = false;
+		SetStatus(Loc.T("Lic.Checking"), erro: false);
+		try
+		{
+			var (flag, texto) = await _license.LoginAsync(text, (string motivo) => MessageBox.Show(this, motivo + "\n\n" + Loc.T("Lic.MoveQuestion"), "VZN Booster", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes);
+			if (flag)
+			{
+				base.DialogResult = true;
+			}
+			else
+			{
+				SetStatus(texto, erro: true);
+			}
+		}
+		catch (Exception)
+		{
+			SetStatus(Loc.T("Lic.NoConnection"), erro: true);
+		}
+		finally
+		{
+			EnterButton.IsEnabled = true;
+		}
+	}
+
 }

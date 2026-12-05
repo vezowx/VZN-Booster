@@ -1,236 +1,313 @@
+using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Security;
+using System.Threading;
+using System.Threading.Tasks;
 using VznBooster.Core.Logging;
 
 namespace VznBooster.Core.Cleaning;
 
-public enum CleanStatus { Cleaned, NotFound, AppRunning, Cancelled, Failed, Refused }
-
-/// <param name="RemovedNames">Até 50 nomes de arquivos removidos (somente o nome, sem caminho), para o registro da operação.</param>
-public sealed record CategoryCleanResult(
-    CleanCategory Category, CleanStatus Status, int FilesDeleted, long BytesDeleted,
-    int FilesSkipped, int DirsRemoved, string Message, IReadOnlyList<string>? RemovedNames = null);
-
-/// <param name="FreeSpaceDeltaBytes">Variação do espaço livre das unidades afetadas (medida; pode incluir outras atividades do PC). Null se não mensurável.</param>
-public sealed record CleanReport(
-    bool Executed, string? RefusalReason, IReadOnlyList<CategoryCleanResult> Results,
-    long? FreeSpaceDeltaBytes, bool Cancelled, TimeSpan Duration);
-
-public sealed record CleanProgress(string Category, int FilesDeleted, long BytesDeleted);
-
-/// <summary>
-/// Exclusão do Cleaner. Recebe somente IDs de categoria e reconstrói as categorias a partir do catálogo interno,
-/// então não aceita pastas arbitrárias. Arquivos em uso, somente-leitura ou sem permissão são ignorados (não são falha).
-/// Não encerra processos: se o navegador estiver aberto, a categoria é pulada. Categorias de risco Avançado só rodam
-/// se o ID estiver na lista de reconhecimento explícito. A operação NÃO é reversível.
-/// </summary>
 public sealed class CleanExecutor
 {
-    private const int MaxLoggedNames = 50;
+	private const int MaxLoggedNames = 50;
 
-    private static readonly Dictionary<string, string> BrowserProcesses = new()
-    {
-        ["chrome"] = "chrome", ["edge"] = "msedge", ["brave"] = "brave", ["vivaldi"] = "vivaldi", ["firefox"] = "firefox"
-    };
+	private static readonly Dictionary<string, string> BrowserProcesses = new Dictionary<string, string>
+	{
+		["chrome"] = "chrome",
+		["edge"] = "msedge",
+		["brave"] = "brave",
+		["vivaldi"] = "vivaldi",
+		["firefox"] = "firefox"
+	};
 
-    private readonly CleanEnvironment _env;
-    private readonly IOperationLog _log;
-    private readonly Func<string, bool> _isProcessRunning;
-    private readonly IRecycleBin _recycleBin;
-    private readonly SemaphoreSlim _gate = new(1, 1);
+	private readonly CleanEnvironment _env;
 
-    public CleanExecutor(CleanEnvironment env, IOperationLog log, Func<string, bool>? isProcessRunning = null, IRecycleBin? recycleBin = null)
-    {
-        _env = env ?? throw new ArgumentNullException(nameof(env));
-        _log = log ?? throw new ArgumentNullException(nameof(log));
-        _isProcessRunning = isProcessRunning ?? DefaultIsRunning;
-        _recycleBin = recycleBin ?? new WindowsRecycleBin();
-    }
+	private readonly IOperationLog _log;
 
-    public async Task<CleanReport> CleanAsync(IReadOnlyList<string> categoryIds, bool userConfirmed,
-        IProgress<CleanProgress>? progress = null, CancellationToken ct = default,
-        IReadOnlyCollection<string>? acknowledgedAdvancedIds = null)
-    {
-        ArgumentNullException.ThrowIfNull(categoryIds);
-        if (categoryIds.Count == 0) throw new ArgumentException("Selecione ao menos uma categoria.", nameof(categoryIds));
+	private readonly Func<string, bool> _isProcessRunning;
 
-        var catalog = CleanCategoryCatalog.Build(_env);
-        var selected = new List<CleanCategory>();
-        foreach (var id in categoryIds.Distinct())
-            selected.Add(catalog.FirstOrDefault(c => c.Id == id)
-                         ?? throw new ArgumentException($"Categoria desconhecida: {id}", nameof(categoryIds)));
+	private readonly IRecycleBin _recycleBin;
 
-        if (!userConfirmed)
-            return new CleanReport(false, "Confirmação explícita ausente; nada foi apagado.",
-                Array.Empty<CategoryCleanResult>(), null, false, TimeSpan.Zero);
+	private readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
 
-        // Sem token de propósito: WaitAsync(0) não bloqueia, e com o token ele lançaria TaskCanceledException
-        // se o cancelamento já tivesse sido pedido. O cancelamento é tratado abaixo e devolve um relatório.
-        if (!await _gate.WaitAsync(0).ConfigureAwait(false))
-            throw new InvalidOperationException("Já existe uma limpeza em andamento.");
-        try
-        {
-            var total = Stopwatch.StartNew();
-            var before = SnapshotFreeSpace(selected);
-            var results = new List<CategoryCleanResult>();
-            var cancelled = false;
+	public CleanExecutor(CleanEnvironment env, IOperationLog log, Func<string, bool>? isProcessRunning = null, IRecycleBin? recycleBin = null)
+	{
+		_env = env ?? throw new ArgumentNullException("env");
+		_log = log ?? throw new ArgumentNullException("log");
+		_isProcessRunning = isProcessRunning ?? new Func<string, bool>(DefaultIsRunning);
+		_recycleBin = recycleBin ?? new WindowsRecycleBin();
+	}
 
-            foreach (var cat in selected)
-            {
-                if (ct.IsCancellationRequested) { cancelled = true; break; }
-                var sw = Stopwatch.StartNew();
-                var acknowledged = acknowledgedAdvancedIds?.Contains(cat.Id) ?? false;
-                var res = await Task.Run(() => CleanOne(cat, acknowledged, progress, ct), CancellationToken.None).ConfigureAwait(false);
-                results.Add(res);
-                await LogAsync(res, sw.Elapsed).ConfigureAwait(false);
-                if (res.Status == CleanStatus.Cancelled) { cancelled = true; break; }
-            }
+	public async Task<CleanReport> CleanAsync(IReadOnlyList<string> categoryIds, bool userConfirmed, IProgress<CleanProgress>? progress = null, CancellationToken ct = default(CancellationToken), IReadOnlyCollection<string>? acknowledgedAdvancedIds = null)
+	{
+		IProgress<CleanProgress> progress2 = progress;
+		ArgumentNullException.ThrowIfNull(categoryIds, "categoryIds");
+		if (categoryIds.Count == 0)
+		{
+			throw new ArgumentException("Selecione ao menos uma categoria.", "categoryIds");
+		}
+		IReadOnlyList<CleanCategory> source = CleanCategoryCatalog.Build(_env);
+		List<CleanCategory> selected = new List<CleanCategory>();
+		foreach (string id in categoryIds.Distinct())
+		{
+			selected.Add(source.FirstOrDefault((CleanCategory c) => c.Id == id) ?? throw new ArgumentException("Categoria desconhecida: " + id, "categoryIds"));
+		}
+		if (!userConfirmed)
+		{
+			return new CleanReport(Executed: false, "Confirmação explícita ausente; nada foi apagado.", Array.Empty<CategoryCleanResult>(), null, Cancelled: false, TimeSpan.Zero);
+		}
+		if (!(await _gate.WaitAsync(0).ConfigureAwait(continueOnCapturedContext: false)))
+		{
+			throw new InvalidOperationException("Já existe uma limpeza em andamento.");
+		}
+		try
+		{
+			Stopwatch total = Stopwatch.StartNew();
+			Dictionary<string, long> before = SnapshotFreeSpace(selected);
+			List<CategoryCleanResult> results = new List<CategoryCleanResult>();
+			bool cancelled = false;
+			foreach (CleanCategory cat in selected)
+			{
+				if (ct.IsCancellationRequested)
+				{
+					cancelled = true;
+					break;
+				}
+				Stopwatch sw = Stopwatch.StartNew();
+				bool acknowledged = acknowledgedAdvancedIds?.Contains(cat.Id) ?? false;
+				CategoryCleanResult res = await Task.Run(() => CleanOne(cat, acknowledged, progress2, ct), CancellationToken.None).ConfigureAwait(continueOnCapturedContext: false);
+				results.Add(res);
+				await LogAsync(res, sw.Elapsed).ConfigureAwait(continueOnCapturedContext: false);
+				if (res.Status == CleanStatus.Cancelled)
+				{
+					cancelled = true;
+					break;
+				}
+			}
+			Dictionary<string, long> dictionary = SnapshotFreeSpace(selected);
+			long? freeSpaceDeltaBytes = null;
+			foreach (var (key, num2) in before)
+			{
+				if (dictionary.TryGetValue(key, out var value))
+				{
+					freeSpaceDeltaBytes = freeSpaceDeltaBytes.GetValueOrDefault() + (value - num2);
+				}
+			}
+			return new CleanReport(Executed: true, null, results, freeSpaceDeltaBytes, cancelled, total.Elapsed);
+		}
+		finally
+		{
+			_gate.Release();
+		}
+	}
 
-            var after = SnapshotFreeSpace(selected);
-            long? delta = null;
-            foreach (var (drive, b) in before)
-                if (after.TryGetValue(drive, out var a)) delta = (delta ?? 0) + (a - b);
+	private CategoryCleanResult CleanOne(CleanCategory cat, bool acknowledged, IProgress<CleanProgress>? progress, CancellationToken ct)
+	{
+		if (cat.Risk == CleanRisk.Advanced && !acknowledged)
+		{
+			return new CategoryCleanResult(cat, CleanStatus.Refused, 0, 0L, 0, 0, "Categoria avançada: exige confirmação adicional explícita.");
+		}
+		if (cat.IsRecycleBin)
+		{
+			return CleanRecycleBin(cat);
+		}
+		if (cat.Roots.Count == 0 || !cat.Roots.Any(Directory.Exists))
+		{
+			return new CategoryCleanResult(cat, CleanStatus.NotFound, 0, 0L, 0, 0, "Pasta não encontrada.");
+		}
+		if (LockingProcessesOf(cat).FirstOrDefault(_isProcessRunning) != null)
+		{
+			return new CategoryCleanResult(cat, CleanStatus.AppRunning, 0, 0L, 0, 0, cat.AppHint ?? "Feche o aplicativo antes de limpar.");
+		}
+		CleanPathValidator validator = new CleanPathValidator(cat.Roots);
+		int num = 0;
+		int num2 = 0;
+		int dirsRemoved = 0;
+		long num3 = 0L;
+		List<string> list = new List<string>();
+		try
+		{
+			foreach (FileInfo item in CleanEnumerator.EnumerateFiles(cat, validator, ct))
+			{
+				try
+				{
+					long length = item.Length;
+					string name = item.Name;
+					item.Delete();
+					num++;
+					num3 += length;
+					if (list.Count < 50)
+					{
+						list.Add(name);
+					}
+				}
+				catch (Exception ex) when (((ex is IOException || ex is UnauthorizedAccessException || ex is SecurityException) ? 1 : 0) != 0)
+				{
+					num2++;
+				}
+				if ((num + num2) % 50 == 0)
+				{
+					progress?.Report(new CleanProgress(cat.Name, num, num3));
+				}
+			}
+			if (cat.Recursive)
+			{
+				dirsRemoved = RemoveEmptyDirectories(cat, validator, ct);
+			}
+		}
+		catch (OperationCanceledException)
+		{
+			return new CategoryCleanResult(cat, CleanStatus.Cancelled, num, num3, num2, dirsRemoved, "Cancelado pelo usuário.", list);
+		}
+		catch (Exception ex3) when (((ex3 is IOException || ex3 is UnauthorizedAccessException) ? 1 : 0) != 0)
+		{
+			return new CategoryCleanResult(cat, CleanStatus.Failed, num, num3, num2, dirsRemoved, "Erro inesperado: " + ex3.GetType().Name + ".", list);
+		}
+		progress?.Report(new CleanProgress(cat.Name, num, num3));
+		return new CategoryCleanResult(cat, CleanStatus.Cleaned, num, num3, num2, dirsRemoved, (num2 > 0) ? $"{num2} item(ns) ignorado(s): em uso, somente leitura ou sem permissão." : "Concluído.", list);
+	}
 
-            return new CleanReport(true, null, results, delta, cancelled, total.Elapsed);
-        }
-        finally { _gate.Release(); }
-    }
+	private CategoryCleanResult CleanRecycleBin(CleanCategory cat)
+	{
+		RecycleBinInfo recycleBinInfo = _recycleBin.Query();
+		if ((object)recycleBinInfo == null)
+		{
+			return new CategoryCleanResult(cat, CleanStatus.Failed, 0, 0L, 0, 0, "Não foi possível consultar a Lixeira.");
+		}
+		if (recycleBinInfo.Items == 0L)
+		{
+			return new CategoryCleanResult(cat, CleanStatus.Cleaned, 0, 0L, 0, 0, "A Lixeira já estava vazia.");
+		}
+		int num = _recycleBin.Empty();
+		RecycleBinInfo recycleBinInfo2 = _recycleBin.Query();
+		int filesDeleted = (int)Math.Min(2147483647L, Math.Max(0L, recycleBinInfo.Items - (recycleBinInfo2?.Items ?? 0)));
+		long bytesDeleted = Math.Max(0L, recycleBinInfo.Bytes - (recycleBinInfo2?.Bytes ?? 0));
+		if (num != 0 && ((object)recycleBinInfo2 == null || recycleBinInfo2.Items != 0))
+		{
+			return new CategoryCleanResult(cat, CleanStatus.Failed, filesDeleted, bytesDeleted, 0, 0, $"A Lixeira não foi esvaziada por completo (código 0x{num:X8}).");
+		}
+		return new CategoryCleanResult(cat, CleanStatus.Cleaned, filesDeleted, bytesDeleted, 0, 0, "Lixeira esvaziada.");
+	}
 
-    private CategoryCleanResult CleanOne(CleanCategory cat, bool acknowledged, IProgress<CleanProgress>? progress, CancellationToken ct)
-    {
-        if (cat.Risk == CleanRisk.Advanced && !acknowledged)
-            return new(cat, CleanStatus.Refused, 0, 0, 0, 0, "Categoria avançada: exige confirmação adicional explícita.");
-        if (cat.IsRecycleBin) return CleanRecycleBin(cat);
+	internal static IReadOnlyList<string> LockingProcessesOf(CleanCategory cat)
+	{
+		IReadOnlyList<string> lockingProcesses = cat.LockingProcesses;
+		if (lockingProcesses != null && lockingProcesses.Count > 0)
+		{
+			return cat.LockingProcesses;
+		}
+		string[] array = cat.Id.Split('.', 3);
+		if (array.Length < 2 || !(array[0] == "browser") || !BrowserProcesses.TryGetValue(array[1], out string value))
+		{
+			return Array.Empty<string>();
+		}
+		return new string[1] { value };
+	}
 
-        if (cat.Roots.Count == 0 || !cat.Roots.Any(Directory.Exists))
-            return new(cat, CleanStatus.NotFound, 0, 0, 0, 0, "Pasta não encontrada.");
-        var proc = BrowserProcessFor(cat.Id);
-        if (proc is not null && _isProcessRunning(proc))
-            return new(cat, CleanStatus.AppRunning, 0, 0, 0, 0, cat.AppHint ?? "Feche o aplicativo antes de limpar.");
+	private static int RemoveEmptyDirectories(CleanCategory cat, CleanPathValidator validator, CancellationToken ct)
+	{
+		EnumerationOptions enumerationOptions = new EnumerationOptions
+		{
+			RecurseSubdirectories = true,
+			IgnoreInaccessible = true,
+			AttributesToSkip = (FileAttributes.System | FileAttributes.ReparsePoint)
+		};
+		int num = 0;
+		foreach (string root in cat.Roots)
+		{
+			if (!Directory.Exists(root) || (File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0)
+			{
+				continue;
+			}
+			foreach (string item in (from d in Directory.EnumerateDirectories(root, "*", enumerationOptions)
+				orderby d.Length descending
+				select d).ToList())
+			{
+				ct.ThrowIfCancellationRequested();
+				if (validator.IsAllowed(item, out string _))
+				{
+					try
+					{
+						Directory.Delete(item, recursive: false);
+						num++;
+					}
+					catch (Exception ex) when (((ex is IOException || ex is UnauthorizedAccessException) ? 1 : 0) != 0)
+					{
+					}
+				}
+			}
+		}
+		return num;
+	}
 
-        var validator = new CleanPathValidator(cat.Roots);
-        int deleted = 0, skipped = 0, dirs = 0;
-        long bytes = 0;
-        var names = new List<string>();
-        try
-        {
-            foreach (var f in CleanEnumerator.EnumerateFiles(cat, validator, ct))
-            {
-                try
-                {
-                    var len = f.Length;
-                    var name = f.Name;
-                    f.Delete();
-                    deleted++;
-                    bytes += len;
-                    if (names.Count < MaxLoggedNames) names.Add(name);
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-                {
-                    skipped++;
-                }
-                if ((deleted + skipped) % 50 == 0) progress?.Report(new CleanProgress(cat.Name, deleted, bytes));
-            }
-            if (cat.Recursive) dirs = RemoveEmptyDirectories(cat, validator, ct);
-        }
-        catch (OperationCanceledException)
-        {
-            return new(cat, CleanStatus.Cancelled, deleted, bytes, skipped, dirs, "Cancelado pelo usuário.", names);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return new(cat, CleanStatus.Failed, deleted, bytes, skipped, dirs, $"Erro inesperado: {ex.GetType().Name}.", names);
-        }
+	private Task LogAsync(CategoryCleanResult r, TimeSpan duration)
+	{
+		OperationResult operationResult;
+		switch (r.Status)
+		{
+		case CleanStatus.Cleaned:
+		case CleanStatus.NotFound:
+			operationResult = OperationResult.Success;
+			break;
+		case CleanStatus.Cancelled:
+			operationResult = OperationResult.Cancelled;
+			break;
+		case CleanStatus.AppRunning:
+		case CleanStatus.Refused:
+			operationResult = OperationResult.Refused;
+			break;
+		default:
+			operationResult = OperationResult.Failed;
+			break;
+		}
+		OperationResult result = operationResult;
+		string text = $"Status={r.Status}; removidos={r.FilesDeleted}; ignorados={r.FilesSkipped}; bytes={r.BytesDeleted}; pastasVazias={r.DirsRemoved}. {r.Message}";
+		IReadOnlyList<string> removedNames = r.RemovedNames;
+		if (removedNames != null && removedNames.Count > 0)
+		{
+			text += $" Itens removidos (até {50}, somente nomes): {string.Join("; ", r.RemovedNames)}";
+		}
+		OperationLogEntry entry = new OperationLogEntry(Guid.NewGuid(), DateTimeOffset.UtcNow, "Cleaner", "cleaner." + r.Category.Id, null, Array.Empty<string>(), null, text, null, duration, result, RestartRequired: false, null, Redacted: false);
+		return _log.WriteAsync(entry, CancellationToken.None);
+	}
 
-        progress?.Report(new CleanProgress(cat.Name, deleted, bytes));
-        return new(cat, CleanStatus.Cleaned, deleted, bytes, skipped, dirs,
-            skipped > 0 ? $"{skipped} item(ns) ignorado(s): em uso, somente leitura ou sem permissão." : "Concluído.", names);
-    }
+	private static Dictionary<string, long> SnapshotFreeSpace(IEnumerable<CleanCategory> cats)
+	{
+		Dictionary<string, long> dictionary = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+		foreach (string item in cats.SelectMany((CleanCategory c) => c.Roots))
+		{
+			try
+			{
+				string pathRoot = Path.GetPathRoot(item);
+				if (!string.IsNullOrEmpty(pathRoot) && !dictionary.ContainsKey(pathRoot))
+				{
+					dictionary[pathRoot] = new DriveInfo(pathRoot).AvailableFreeSpace;
+				}
+			}
+			catch (Exception ex) when (((ex is ArgumentException || ex is IOException || ex is UnauthorizedAccessException) ? 1 : 0) != 0)
+			{
+			}
+		}
+		return dictionary;
+	}
 
-    private CategoryCleanResult CleanRecycleBin(CleanCategory cat)
-    {
-        var before = _recycleBin.Query();
-        if (before is null) return new(cat, CleanStatus.Failed, 0, 0, 0, 0, "Não foi possível consultar a Lixeira.");
-        if (before.Items == 0) return new(cat, CleanStatus.Cleaned, 0, 0, 0, 0, "A Lixeira já estava vazia.");
-
-        var hr = _recycleBin.Empty();
-        var after = _recycleBin.Query();
-        var removedItems = (int)Math.Min(int.MaxValue, Math.Max(0, before.Items - (after?.Items ?? 0)));
-        var removedBytes = Math.Max(0, before.Bytes - (after?.Bytes ?? 0));
-        var ok = hr == 0 || after is { Items: 0 };
-        return ok
-            ? new(cat, CleanStatus.Cleaned, removedItems, removedBytes, 0, 0, "Lixeira esvaziada.")
-            : new(cat, CleanStatus.Failed, removedItems, removedBytes, 0, 0, $"A Lixeira não foi esvaziada por completo (código 0x{hr:X8}).");
-    }
-
-    private static string? BrowserProcessFor(string id)
-    {
-        var parts = id.Split('.', 3);
-        return parts.Length >= 2 && parts[0] == "browser" && BrowserProcesses.TryGetValue(parts[1], out var p) ? p : null;
-    }
-
-    /// <summary>Remove apenas pastas VAZIAS (Directory.Delete sem recursão) dentro das raízes; nunca a raiz.</summary>
-    private static int RemoveEmptyDirectories(CleanCategory cat, CleanPathValidator validator, CancellationToken ct)
-    {
-        var options = new EnumerationOptions
-        {
-            RecurseSubdirectories = true,
-            IgnoreInaccessible = true,
-            AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.System
-        };
-        var removed = 0;
-        foreach (var root in cat.Roots)
-        {
-            if (!Directory.Exists(root) || (File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0) continue;
-            var dirs = Directory.EnumerateDirectories(root, "*", options).OrderByDescending(d => d.Length).ToList();
-            foreach (var d in dirs)
-            {
-                ct.ThrowIfCancellationRequested();
-                if (!validator.IsAllowed(d, out _)) continue;
-                try { Directory.Delete(d, false); removed++; }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* não vazia ou protegida */ }
-            }
-        }
-        return removed;
-    }
-
-    private Task LogAsync(CategoryCleanResult r, TimeSpan duration)
-    {
-        var result = r.Status switch
-        {
-            CleanStatus.Cleaned or CleanStatus.NotFound => OperationResult.Success,
-            CleanStatus.Cancelled => OperationResult.Cancelled,
-            CleanStatus.AppRunning or CleanStatus.Refused => OperationResult.Refused,
-            _ => OperationResult.Failed
-        };
-        var summary = $"Status={r.Status}; removidos={r.FilesDeleted}; ignorados={r.FilesSkipped}; " +
-                      $"bytes={r.BytesDeleted}; pastasVazias={r.DirsRemoved}. {r.Message}";
-        if (r.RemovedNames is { Count: > 0 })
-            summary += $" Itens removidos (até {MaxLoggedNames}, somente nomes): {string.Join("; ", r.RemovedNames)}";
-        var entry = new OperationLogEntry(Guid.NewGuid(), DateTimeOffset.UtcNow, "Cleaner", $"cleaner.{r.Category.Id}",
-            null, Array.Empty<string>(), null, summary, null, duration, result, false, null, false);
-        return _log.WriteAsync(entry, CancellationToken.None);
-    }
-
-    private static Dictionary<string, long> SnapshotFreeSpace(IEnumerable<CleanCategory> cats)
-    {
-        var map = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
-        foreach (var root in cats.SelectMany(c => c.Roots))
-        {
-            try
-            {
-                var drive = Path.GetPathRoot(root);
-                if (string.IsNullOrEmpty(drive) || map.ContainsKey(drive)) continue;
-                map[drive] = new DriveInfo(drive).AvailableFreeSpace;
-            }
-            catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException) { /* não mensurável */ }
-        }
-        return map;
-    }
-
-    private static bool DefaultIsRunning(string name)
-    {
-        var procs = Process.GetProcessesByName(name);
-        try { return procs.Length > 0; }
-        finally { foreach (var p in procs) p.Dispose(); }
-    }
+	private static bool DefaultIsRunning(string name)
+	{
+		Process[] processesByName = Process.GetProcessesByName(name);
+		try
+		{
+			return processesByName.Length != 0;
+		}
+		finally
+		{
+			Process[] array = processesByName;
+			for (int i = 0; i < array.Length; i++)
+			{
+				array[i].Dispose();
+			}
+		}
+	}
 }

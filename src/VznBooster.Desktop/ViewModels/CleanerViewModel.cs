@@ -1,294 +1,318 @@
+using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using VznBooster.Core.Cleaning;
 using VznBooster.Desktop.Helpers;
 using VznBooster.Desktop.Mvvm;
 
 namespace VznBooster.Desktop.ViewModels;
 
-public sealed class CleanCategoryRow : ObservableObject
-{
-    private bool _isSelected;
-    private string _resultText = "Não analisada";
-    private string _sizeText = string.Empty;
-
-    public CleanCategoryRow(CleanCategory category)
-    {
-        Category = category;
-        _isSelected = category.SelectedByDefault;
-        var notes = new List<string>();
-        if (category.NeedsAdmin) notes.Add("Pode exigir administrador; itens protegidos serão ignorados.");
-        if (category.NeedsAppClosed && category.AppHint is not null) notes.Add(category.AppHint);
-        Notes = string.Join(" ", notes);
-    }
-
-    public CleanCategory Category { get; }
-    public string Name => Category.Name;
-    public string Description => Category.Description;
-    public string Notes { get; }
-    public bool HasNotes => Notes.Length > 0;
-    public string? Warning => Category.Warning;
-    public bool HasWarning => !string.IsNullOrWhiteSpace(Category.Warning);
-    public string RiskKey => Category.Risk.ToString();
-    public string RiskText => Category.Risk switch
-    {
-        CleanRisk.Low => "Risco baixo",
-        CleanRisk.Moderate => "Risco moderado",
-        _ => "Avançado"
-    };
-
-    /// <summary>Preenchidos pela última análise; a limpeza só considera categorias analisadas e com itens.</summary>
-    public int ItemCount { get; private set; }
-    public long TotalBytes { get; private set; }
-    public bool Scanned { get; private set; }
-
-    public bool IsSelected { get => _isSelected; set => SetProperty(ref _isSelected, value); }
-    public string ResultText { get => _resultText; private set => SetProperty(ref _resultText, value); }
-    public string SizeText { get => _sizeText; private set => SetProperty(ref _sizeText, value); }
-
-    public void MarkWaiting() { ResultText = "Aguardando…"; SizeText = string.Empty; }
-
-    public void ApplyScan(CategoryScanResult r)
-    {
-        Scanned = true;
-        ItemCount = r.ItemCount;
-        TotalBytes = r.TotalBytes;
-        if (!r.RootsFound)
-        {
-            ResultText = "Não encontrada";
-            SizeText = string.Empty;
-            return;
-        }
-        ResultText = $"{r.ItemCount} item(ns)" + (r.SkippedCount > 0 ? $" — {r.SkippedCount} não puderam ser lidos" : "");
-        SizeText = $"{ByteFormatter.Format(r.TotalBytes)} (estimativa)";
-    }
-
-    public void ResetScan(string message)
-    {
-        Scanned = false;
-        ItemCount = 0;
-        TotalBytes = 0;
-        ResultText = message;
-        SizeText = string.Empty;
-    }
-}
-
-public sealed class CleanGroupViewModel
-{
-    public CleanGroupViewModel(string title, IEnumerable<CleanCategoryRow> rows)
-    {
-        Title = title;
-        Rows = new ObservableCollection<CleanCategoryRow>(rows);
-    }
-
-    public string Title { get; }
-    public ObservableCollection<CleanCategoryRow> Rows { get; }
-}
-
-public sealed record CleanResultRow(string Name, string Status, string Detail);
-
 public sealed class CleanerViewModel : PageViewModel
 {
-    private const string AdvancedAck =
-        "Entendo o impacto descrito acima e quero limpar também as categorias avançadas selecionadas.";
+	private const string AdvancedAck = "Entendo o impacto descrito acima e quero limpar também as categorias avançadas selecionadas.";
 
-    private readonly CleanScanner _scanner = new();
-    private readonly CleanExecutor _executor;
-    private CancellationTokenSource? _cts;
-    private bool _isBusy;
-    private bool _hasScan;
-    private string _summary = "Selecione as categorias e clique em Analisar. A análise não apaga nada.";
-    private string _resultSummary = string.Empty;
+	private readonly CleanScanner _scanner = new CleanScanner();
 
-    public CleanerViewModel(AppServices services) : base("Cleaner", services)
-    {
-        var env = CleanEnvironment.FromSystem();
-        _executor = new CleanExecutor(env, services.Log);
+	private readonly CleanExecutor _executor;
 
-        var all = CleanCategoryCatalog.Build(env).Select(c => new CleanCategoryRow(c)).ToList();
-        foreach (var group in CleanGroups.Order)
-        {
-            var rows = all.Where(r => r.Category.Group == group).ToList();
-            if (rows.Count > 0) Groups.Add(new CleanGroupViewModel(group, rows));
-        }
+	private CancellationTokenSource? _cts;
 
-        ScanCommand = new AsyncRelayCommand(ScanAsync, services.ReportError);
-        CleanCommand = new AsyncRelayCommand(CleanAsync, services.ReportError, () => HasScan);
-        CancelCommand = new RelayCommand(() => _cts?.Cancel(), () => IsBusy);
-        RestartAsAdminCommand = new RelayCommand(() => AdminFlows.RestartAsAdministrator(services));
-    }
+	private bool _isBusy;
 
-    public RelayCommand RestartAsAdminCommand { get; }
-    public bool ShowAdminNotice => !Services.Elevation.IsElevated;
+	private bool _hasScan;
 
-    public ObservableCollection<CleanGroupViewModel> Groups { get; } = new();
-    public ObservableCollection<CleanResultRow> Results { get; } = new();
-    public AsyncRelayCommand ScanCommand { get; }
-    public AsyncRelayCommand CleanCommand { get; }
-    public RelayCommand CancelCommand { get; }
+	private string _summary = "Selecione as categorias e clique em Analisar. A análise não apaga nada.";
 
-    public bool IsBusy { get => _isBusy; private set => SetProperty(ref _isBusy, value); }
-    public bool HasScan { get => _hasScan; private set => SetProperty(ref _hasScan, value); }
-    public string Summary { get => _summary; private set => SetProperty(ref _summary, value); }
-    public string ResultSummary { get => _resultSummary; private set => SetProperty(ref _resultSummary, value); }
-    public bool HasResults => Results.Count > 0;
+	private string _resultSummary = string.Empty;
 
-    private IEnumerable<CleanCategoryRow> AllRows => Groups.SelectMany(g => g.Rows);
+	public RelayCommand RestartAsAdminCommand { get; }
 
-    // ---------------- análise (somente leitura) ----------------
+	public bool ShowAdminNotice => !base.Services.Elevation.IsElevated;
 
-    private async Task ScanAsync()
-    {
-        var rows = AllRows.Where(r => r.IsSelected).ToList();
-        if (rows.Count == 0)
-        {
-            Summary = "Selecione ao menos uma categoria.";
-            return;
-        }
+	public ObservableCollection<CleanGroupViewModel> Groups { get; } = new ObservableCollection<CleanGroupViewModel>();
 
-        using var cts = new CancellationTokenSource();
-        _cts = cts;
-        IsBusy = true;
-        foreach (var r in rows) r.MarkWaiting();
-        try
-        {
-            var progress = new Progress<string>(name => Services.SetStatus($"Analisando: {name}"));
-            var results = await _scanner.ScanAsync(rows.Select(r => r.Category).ToList(), progress, cts.Token);
 
-            long totalBytes = 0;
-            var totalItems = 0;
-            foreach (var res in results)
-            {
-                var row = rows.First(x => x.Category.Id == res.Category.Id);
-                row.ApplyScan(res);
-                totalBytes += res.TotalBytes;
-                totalItems += res.ItemCount;
-            }
+	public ObservableCollection<CleanResultRow> Results { get; } = new ObservableCollection<CleanResultRow>();
 
-            HasScan = true;
-            Services.LastCleanerEstimateBytes = totalBytes;
-            Summary = $"Estimativa: {ByteFormatter.Format(totalBytes)} em {totalItems} item(ns) nas categorias analisadas. " +
-                      "Nada foi apagado. Revise a seleção e use \"Limpar selecionadas\" para continuar.";
-            Services.SetStatus("Análise concluída.");
-        }
-        catch (OperationCanceledException)
-        {
-            foreach (var r in rows) r.ResetScan("Análise cancelada");
-            Summary = "Análise cancelada.";
-            Services.SetStatus("Análise cancelada.");
-        }
-        finally
-        {
-            IsBusy = false;
-            _cts = null;
-        }
-    }
 
-    // ---------------- limpeza (exclusão real, com confirmação) ----------------
+	public AsyncRelayCommand ScanCommand { get; }
 
-    private async Task CleanAsync()
-    {
-        var chosen = AllRows.Where(r => r.IsSelected && r.Scanned && r.ItemCount > 0).ToList();
-        if (chosen.Count == 0)
-        {
-            Summary = "Nada a limpar: analise e selecione ao menos uma categoria que tenha itens.";
-            return;
-        }
+	public AsyncRelayCommand CleanCommand { get; }
 
-        var advanced = chosen.Where(r => r.Category.Risk == CleanRisk.Advanced).ToList();
-        if (!Services.Confirm(BuildConfirmation(chosen, advanced.Count > 0))) 
-        {
-            Summary = "Limpeza cancelada antes de começar. Nada foi apagado.";
-            Services.SetStatus("Limpeza cancelada.");
-            return;
-        }
+	public RelayCommand CancelCommand { get; }
 
-        using var cts = new CancellationTokenSource();
-        _cts = cts;
-        IsBusy = true;
-        Results.Clear();
-        ResultSummary = string.Empty;
-        OnPropertyChanged(nameof(HasResults));
-        try
-        {
-            var progress = new Progress<CleanProgress>(p =>
-                Services.SetStatus($"Limpando: {p.Category} — {p.FilesDeleted} removido(s), {ByteFormatter.Format(p.BytesDeleted)}"));
-            var report = await _executor.CleanAsync(chosen.Select(r => r.Category.Id).ToList(), true, progress, cts.Token,
-                advanced.Select(r => r.Category.Id).ToList());
+	public RelayCommand SelectAllCommand { get; }
 
-            ShowReport(report, chosen);
-            // Os números anteriores deixaram de valer: exige nova análise antes de outra limpeza.
-            foreach (var r in chosen) r.ResetScan("Reanalise para atualizar");
-            HasScan = AllRows.Any(r => r.Scanned);
-            Services.LastCleanerEstimateBytes = null;
-            Services.SetStatus(report.Cancelled ? "Limpeza interrompida." : "Limpeza concluída.");
-        }
-        finally
-        {
-            IsBusy = false;
-            _cts = null;
-        }
-    }
+	public RelayCommand DeselectAllCommand { get; }
 
-    private static ConfirmRequest BuildConfirmation(List<CleanCategoryRow> chosen, bool hasAdvanced)
-    {
-        var lines = new List<string> { "Serão apagados permanentemente os itens das categorias abaixo (valores são estimativas da análise):" };
-        foreach (var r in chosen)
-        {
-            var line = $"• {r.Name} — {r.ItemCount} item(ns), {ByteFormatter.Format(r.TotalBytes)} [{r.RiskText}]";
-            if (r.HasWarning) line += $"\n   Atenção: {r.Warning}";
-            lines.Add(line);
-        }
-        lines.Add("A exclusão não é reversível: os arquivos não vão para a Lixeira e não podem ser restaurados por este aplicativo.");
-        lines.Add("Arquivos em uso, somente leitura ou sem permissão serão ignorados. Nenhum programa será encerrado.");
-        if (chosen.Any(r => r.Category.NeedsAppClosed))
-            lines.Add("Categorias de navegador são puladas se o navegador estiver aberto. Senhas, cookies, sessões, histórico, favoritos e extensões não são tocados.");
-        if (chosen.Any(r => r.Category.NeedsAdmin))
-            lines.Add("Algumas categorias costumam exigir administrador: sem ele, itens protegidos serão ignorados e contados no resultado.");
-        lines.Add("Você poderá cancelar durante a execução; o que já tiver sido apagado continuará apagado.");
+	public bool IsBusy
+	{
+		get
+		{
+			return _isBusy;
+		}
+		private set
+		{
+			SetProperty(ref _isBusy, value, "IsBusy");
+		}
+	}
 
-        return new ConfirmRequest("Confirmar limpeza", "Confirmar a limpeza das categorias selecionadas?", lines,
-            "Limpar agora", hasAdvanced ? AdvancedAck : null);
-    }
+	public bool HasScan
+	{
+		get
+		{
+			return _hasScan;
+		}
+		private set
+		{
+			SetProperty(ref _hasScan, value, "HasScan");
+		}
+	}
 
-    private void ShowReport(CleanReport report, List<CleanCategoryRow> chosen)
-    {
-        if (!report.Executed)
-        {
-            ResultSummary = report.RefusalReason ?? "A limpeza não foi executada.";
-            return;
-        }
+	public string Summary
+	{
+		get
+		{
+			return _summary;
+		}
+		private set
+		{
+			SetProperty(ref _summary, value, "Summary");
+		}
+	}
 
-        long removed = 0;
-        var files = 0;
-        var skipped = 0;
-        foreach (var res in report.Results)
-        {
-            removed += res.BytesDeleted;
-            files += res.FilesDeleted;
-            skipped += res.FilesSkipped;
-            Results.Add(new CleanResultRow(res.Category.Name, StatusText(res.Status),
-                $"{res.FilesDeleted} removido(s), {res.FilesSkipped} ignorado(s), {ByteFormatter.Format(res.BytesDeleted)} removidos. {res.Message}"));
-        }
-        OnPropertyChanged(nameof(HasResults));
+	public string ResultSummary
+	{
+		get
+		{
+			return _resultSummary;
+		}
+		private set
+		{
+			SetProperty(ref _resultSummary, value, "ResultSummary");
+		}
+	}
 
-        var estimated = chosen.Sum(r => r.TotalBytes);
-        var free = report.FreeSpaceDeltaBytes is { } d
-            ? $"Variação medida do espaço livre das unidades afetadas: {(d >= 0 ? "+" : "-")}{ByteFormatter.Format(Math.Abs(d))} " +
-              "(inclui qualquer outra atividade do PC no mesmo período)."
-            : "A variação do espaço livre não pôde ser medida.";
-        ResultSummary =
-            $"Estimado antes: {ByteFormatter.Format(estimated)}. Removido de fato: {ByteFormatter.Format(removed)} em {files} item(ns); " +
-            $"{skipped} ignorado(s). {free}" + (report.Cancelled ? " A limpeza foi interrompida antes de terminar." : string.Empty);
-        Summary = "Limpeza finalizada. O resultado está abaixo e foi registrado nos logs.";
-    }
+	public bool HasResults => Results.Count > 0;
 
-    private static string StatusText(CleanStatus s) => s switch
-    {
-        CleanStatus.Cleaned => "Concluída",
-        CleanStatus.NotFound => "Pasta não encontrada",
-        CleanStatus.AppRunning => "Pulada: aplicativo aberto",
-        CleanStatus.Cancelled => "Cancelada",
-        CleanStatus.Refused => "Recusada: exige confirmação avançada",
-        _ => "Falhou"
-    };
+	private IEnumerable<CleanCategoryRow> AllRows => Groups.SelectMany((CleanGroupViewModel g) => g.Rows);
+
+	public CleanerViewModel(AppServices services) : base("Cleaner", services)
+	{
+		AppServices services2 = services;
+		CleanerViewModel cleanerViewModel = this;
+		CleanEnvironment env = CleanEnvironment.FromSystem();
+		_executor = new CleanExecutor(env, services2.Log);
+		List<CleanCategoryRow> source = (from c in CleanCategoryCatalog.Build(env)
+			select new CleanCategoryRow(c)).ToList();
+		foreach (string group in CleanGroups.Order)
+		{
+			List<CleanCategoryRow> list = source.Where((CleanCategoryRow r) => r.Category.Group == group).ToList();
+			if (list.Count > 0)
+			{
+				Groups.Add(new CleanGroupViewModel(group, list));
+			}
+		}
+		ScanCommand = new AsyncRelayCommand(ScanAsync, services2.ReportError);
+		CleanCommand = new AsyncRelayCommand(CleanAsync, services2.ReportError, () => cleanerViewModel.HasScan);
+		CancelCommand = new RelayCommand(delegate
+		{
+			cleanerViewModel._cts?.Cancel();
+		}, () => cleanerViewModel.IsBusy);
+		SelectAllCommand = new RelayCommand(delegate
+		{
+			cleanerViewModel.SetAllSelected(selected: true);
+		}, () => !cleanerViewModel.IsBusy);
+		DeselectAllCommand = new RelayCommand(delegate
+		{
+			cleanerViewModel.SetAllSelected(selected: false);
+		}, () => !cleanerViewModel.IsBusy);
+		RestartAsAdminCommand = new RelayCommand(delegate
+		{
+			AdminFlows.RestartAsAdministrator(services2);
+		});
+	}
+
+	private void SetAllSelected(bool selected)
+	{
+		foreach (CleanCategoryRow allRow in AllRows)
+		{
+			allRow.IsSelected = selected;
+		}
+		int value = AllRows.Count();
+		Summary = (selected ? $"{value} categoria(s) selecionada(s). Revise os avisos e clique em Analisar." : "Todas as categorias foram desmarcadas.");
+		base.Services.SetStatus(selected ? "Todas as categorias selecionadas." : "Todas as categorias desmarcadas.");
+	}
+
+	private async Task ScanAsync()
+	{
+		List<CleanCategoryRow> rows = AllRows.Where((CleanCategoryRow r) => r.IsSelected).ToList();
+		if (rows.Count == 0)
+		{
+			Summary = "Selecione ao menos uma categoria.";
+			return;
+		}
+		using CancellationTokenSource cts = new CancellationTokenSource();
+		_cts = cts;
+		IsBusy = true;
+		foreach (CleanCategoryRow item in rows)
+		{
+			item.MarkWaiting();
+		}
+		try
+		{
+			Progress<string> progress = new Progress<string>(delegate(string name)
+			{
+				base.Services.SetStatus("Analisando: " + name);
+			});
+			IReadOnlyList<CategoryScanResult> obj = await _scanner.ScanAsync(rows.Select((CleanCategoryRow r) => r.Category).ToList(), progress, cts.Token);
+			long num = 0L;
+			int num2 = 0;
+			foreach (CategoryScanResult res in obj)
+			{
+				rows.First((CleanCategoryRow x) => x.Category.Id == res.Category.Id).ApplyScan(res);
+				num += res.TotalBytes;
+				num2 += res.ItemCount;
+			}
+			HasScan = true;
+			base.Services.LastCleanerEstimateBytes = num;
+			Summary = $"Estimativa: {ByteFormatter.Format(num)} em {num2} item(ns) nas categorias analisadas. " + "Nada foi apagado. Revise a seleção e use \"Limpar selecionadas\" para continuar.";
+			base.Services.SetStatus("Análise concluída.");
+		}
+		catch (OperationCanceledException)
+		{
+			foreach (CleanCategoryRow item2 in rows)
+			{
+				item2.ResetScan("Análise cancelada");
+			}
+			Summary = "Análise cancelada.";
+			base.Services.SetStatus("Análise cancelada.");
+		}
+		finally
+		{
+			IsBusy = false;
+			_cts = null;
+		}
+	}
+
+	private async Task CleanAsync()
+	{
+		List<CleanCategoryRow> chosen = AllRows.Where((CleanCategoryRow r) => r.IsSelected && r.Scanned && r.ItemCount > 0).ToList();
+		if (chosen.Count == 0)
+		{
+			Summary = "Nada a limpar: analise e selecione ao menos uma categoria que tenha itens.";
+			return;
+		}
+		List<CleanCategoryRow> list = chosen.Where((CleanCategoryRow r) => r.Category.Risk == CleanRisk.Advanced).ToList();
+		if (!base.Services.Confirm(BuildConfirmation(chosen, list.Count > 0)))
+		{
+			Summary = "Limpeza cancelada antes de começar. Nada foi apagado.";
+			base.Services.SetStatus("Limpeza cancelada.");
+			return;
+		}
+		using CancellationTokenSource cts = new CancellationTokenSource();
+		_cts = cts;
+		IsBusy = true;
+		Results.Clear();
+		ResultSummary = string.Empty;
+		OnPropertyChanged("HasResults");
+		try
+		{
+			Progress<CleanProgress> progress = new Progress<CleanProgress>(delegate(CleanProgress p)
+			{
+				base.Services.SetStatus($"Limpando: {p.Category} — {p.FilesDeleted} removido(s), {ByteFormatter.Format(p.BytesDeleted)}");
+			});
+			CleanReport cleanReport = await _executor.CleanAsync(chosen.Select((CleanCategoryRow r) => r.Category.Id).ToList(), userConfirmed: true, progress, cts.Token, list.Select((CleanCategoryRow r) => r.Category.Id).ToList());
+			ShowReport(cleanReport, chosen);
+			foreach (CleanCategoryRow item in chosen)
+			{
+				item.ResetScan("Reanalise para atualizar");
+			}
+			HasScan = AllRows.Any((CleanCategoryRow r) => r.Scanned);
+			base.Services.LastCleanerEstimateBytes = null;
+			base.Services.SetStatus(cleanReport.Cancelled ? "Limpeza interrompida." : "Limpeza concluída.");
+		}
+		finally
+		{
+			IsBusy = false;
+			_cts = null;
+		}
+	}
+
+	private static ConfirmRequest BuildConfirmation(List<CleanCategoryRow> chosen, bool hasAdvanced)
+	{
+		List<string> list = new List<string> { "Serão apagados permanentemente os itens das categorias abaixo (valores são estimativas da análise):" };
+		foreach (CleanCategoryRow item in chosen)
+		{
+			string text = $"• {item.Name} — {item.ItemCount} item(ns), {ByteFormatter.Format(item.TotalBytes)} [{item.RiskText}]";
+			if (item.HasWarning)
+			{
+				text = text + "\n   Atenção: " + item.Warning;
+			}
+			list.Add(text);
+		}
+		list.Add("A exclusão não é reversível: os arquivos não vão para a Lixeira e não podem ser restaurados por este aplicativo.");
+		list.Add("Arquivos em uso, somente leitura ou sem permissão serão ignorados. Nenhum programa será encerrado.");
+		if (chosen.Any((CleanCategoryRow r) => r.Category.NeedsAppClosed))
+		{
+			list.Add("Categorias de navegador são puladas se o navegador estiver aberto. Senhas, cookies, sessões, histórico, favoritos e extensões não são tocados.");
+		}
+		if (chosen.Any((CleanCategoryRow r) => r.Category.NeedsAdmin))
+		{
+			list.Add("Algumas categorias costumam exigir administrador: sem ele, itens protegidos serão ignorados e contados no resultado.");
+		}
+		list.Add("Você poderá cancelar durante a execução; o que já tiver sido apagado continuará apagado.");
+		return new ConfirmRequest("Confirmar limpeza", "Confirmar a limpeza das categorias selecionadas?", list, "Limpar agora", hasAdvanced ? "Entendo o impacto descrito acima e quero limpar também as categorias avançadas selecionadas." : null);
+	}
+
+	private void ShowReport(CleanReport report, List<CleanCategoryRow> chosen)
+	{
+		if (!report.Executed)
+		{
+			ResultSummary = report.RefusalReason ?? "A limpeza não foi executada.";
+			return;
+		}
+		long num = 0L;
+		int num2 = 0;
+		int num3 = 0;
+		foreach (CategoryCleanResult result in report.Results)
+		{
+			num += result.BytesDeleted;
+			num2 += result.FilesDeleted;
+			num3 += result.FilesSkipped;
+			Results.Add(new CleanResultRow(result.Category.Name, StatusText(result.Status), $"{result.FilesDeleted} removido(s), {result.FilesSkipped} ignorado(s), {ByteFormatter.Format(result.BytesDeleted)} removidos. {result.Message}"));
+		}
+		OnPropertyChanged("HasResults");
+		long bytes = chosen.Sum((CleanCategoryRow r) => r.TotalBytes);
+		long? freeSpaceDeltaBytes = report.FreeSpaceDeltaBytes;
+		object obj;
+		if (freeSpaceDeltaBytes.HasValue)
+		{
+			long valueOrDefault = freeSpaceDeltaBytes.GetValueOrDefault();
+			obj = "Variação medida do espaço livre das unidades afetadas: " + ((valueOrDefault >= 0) ? "+" : "-") + ByteFormatter.Format(Math.Abs(valueOrDefault)) + " (inclui qualquer outra atividade do PC no mesmo período).";
+		}
+		else
+		{
+			obj = "A variação do espaço livre não pôde ser medida.";
+		}
+		string value = (string)obj;
+		ResultSummary = $"Estimado antes: {ByteFormatter.Format(bytes)}. Removido de fato: {ByteFormatter.Format(num)} em {num2} item(ns); {num3} ignorado(s). {value}" + (report.Cancelled ? " A limpeza foi interrompida antes de terminar." : string.Empty);
+		Summary = "Limpeza finalizada. O resultado está abaixo e foi registrado nos logs.";
+	}
+
+	private static string StatusText(CleanStatus s)
+	{
+		return s switch
+		{
+			CleanStatus.Cleaned => "Concluída", 
+			CleanStatus.NotFound => "Pasta não encontrada", 
+			CleanStatus.AppRunning => "Pulada: aplicativo aberto", 
+			CleanStatus.Cancelled => "Cancelada", 
+			CleanStatus.Refused => "Recusada: exige confirmação avançada", 
+			_ => "Falhou", 
+		};
+	}
 }

@@ -1,134 +1,450 @@
+using System;
 using System.IO;
 using VznBooster.Core.Privacy;
 using VznBooster.Core.Settings;
+using VznBooster.Desktop.Localization;
 using VznBooster.Desktop.Mvvm;
+using VznBooster.Desktop.Services;
 
 namespace VznBooster.Desktop.ViewModels;
 
 public sealed class SettingsViewModel : PageViewModel
 {
-    private string _revealSecondsText;
-    private string _revealSecondsError = string.Empty;
-    private string _updateStatusText;
-    private bool _checkingUpdates;
+	private readonly WindowsAutoStartService _autoStart = new WindowsAutoStartService();
 
-    public SettingsViewModel(AppServices services) : base("Configurações", services)
-    {
-        _revealSecondsText = services.Settings.Current.RevealSeconds.ToString();
-        SettingsPath = new SensitiveField(services.Privacy, SensitiveCategory.FilePath,
-            () => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VznBooster", "settings.json"));
-        ResetCommand = new RelayCommand(ResetDefaults);
-        RestartAsAdminCommand = new RelayCommand(() => AdminFlows.RestartAsAdministrator(services), () => !services.Elevation.IsElevated);
-        CheckUpdatesCommand = new RelayCommand(CheckUpdates);
-        VersionText = "VZN Booster " + (typeof(SettingsViewModel).Assembly.GetName().Version?.ToString(3) ?? "?");
-        _updateStatusText = services.Updates.IsInstalled
-            ? "A verificação acontece sozinha a cada abertura do aplicativo. Você também pode verificar agora."
-            : "Nesta execução (fora do Setup instalado) as atualizações automáticas ficam desativadas.";
-    }
+	private string _revealSecondsText;
 
-    public SensitiveField SettingsPath { get; }
-    public RelayCommand ResetCommand { get; }
-    public RelayCommand RestartAsAdminCommand { get; }
-    public RelayCommand CheckUpdatesCommand { get; }
-    public bool IsElevated => Services.Elevation.IsElevated;
-    public string ElevationText => IsElevated
-        ? "O VZN Booster está em execução com privilégios de administrador."
-        : "O VZN Booster está em execução sem privilégios de administrador, que é o recomendado por padrão. " +
-          "Operações administrativas (limpar Windows\\Temp, Prefetch e minidumps, criar ponto de restauração) são recusadas ou têm itens ignorados.";
-    public string VersionText { get; }
-    private AppSettings Current => Services.Settings.Current;
+	private string _revealSecondsError = string.Empty;
 
-    public string UpdateStatusText
-    {
-        get => _updateStatusText;
-        private set => SetProperty(ref _updateStatusText, value);
-    }
+	private string _updateStatusText;
 
-    private async void CheckUpdates()
-    {
-        if (_checkingUpdates) return;
-        _checkingUpdates = true;
-        UpdateStatusText = "Verificando atualizações…";
-        try { UpdateStatusText = await UpdateFlows.CheckInteractivelyAsync(Services, silentWhenUpToDate: false); }
-        finally { _checkingUpdates = false; }
-    }
+	private bool _updateStatusIsDefault = true;
 
-    public bool HideSensitiveData
-    {
-        get => Current.HideSensitiveData;
-        set => Apply(s => s with { HideSensitiveData = value });
-    }
+	private bool _checkingUpdates;
 
-    public bool IsAutoHide
-    {
-        get => Current.RevealMode == RevealMode.AutoHideAfterDelay;
-        set { if (value) Apply(s => s with { RevealMode = RevealMode.AutoHideAfterDelay }); }
-    }
+	public SensitiveField SettingsPath { get; }
 
-    public bool IsHideOnLeave
-    {
-        get => Current.RevealMode == RevealMode.HideWhenLeavingSection;
-        set { if (value) Apply(s => s with { RevealMode = RevealMode.HideWhenLeavingSection }); }
-    }
+	public RelayCommand ResetCommand { get; }
 
-    public bool IsKeepSession
-    {
-        get => Current.RevealMode == RevealMode.KeepForSession;
-        set { if (value) Apply(s => s with { RevealMode = RevealMode.KeepForSession }); }
-    }
+	public RelayCommand RestartAsAdminCommand { get; }
 
-    public string RevealSecondsText
-    {
-        get => _revealSecondsText;
-        set
-        {
-            if (!SetProperty(ref _revealSecondsText, value)) return;
-            if (int.TryParse(value, out var seconds) && seconds is >= 5 and <= 300)
-            {
-                RevealSecondsError = string.Empty;
-                Apply(s => s with { RevealSeconds = seconds });
-            }
-            else
-            {
-                RevealSecondsError = "Use um valor inteiro entre 5 e 300 segundos.";
-            }
-        }
-    }
+	public RelayCommand CheckUpdatesCommand { get; }
 
-    public string RevealSecondsError
-    {
-        get => _revealSecondsError;
-        private set => SetProperty(ref _revealSecondsError, value);
-    }
+	public bool IsElevated => base.Services.Elevation.IsElevated;
 
-    public bool ReduceAnimations
-    {
-        get => Current.ReduceAnimations;
-        set => Apply(s => s with { ReduceAnimations = value });
-    }
+	public string ElevationText => Loc.T(IsElevated ? "Settings.Elevation.Admin" : "Settings.Elevation.Standard");
 
-    private void Apply(Func<AppSettings, AppSettings> change)
-    {
-        try { Services.Settings.Update(change); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Services.ReportError(ex); }
-        RefreshAll();
-    }
+	public string VersionText { get; }
 
-    private void ResetDefaults()
-    {
-        Apply(_ => AppSettings.Default);
-        _revealSecondsText = Current.RevealSeconds.ToString();
-        RevealSecondsError = string.Empty;
-        OnPropertyChanged(nameof(RevealSecondsText));
-        Services.SetStatus("Configurações do aplicativo restauradas para os padrões.");
-    }
+	private AppSettings Current => base.Services.Settings.Current;
 
-    private void RefreshAll()
-    {
-        OnPropertyChanged(nameof(HideSensitiveData));
-        OnPropertyChanged(nameof(IsAutoHide));
-        OnPropertyChanged(nameof(IsHideOnLeave));
-        OnPropertyChanged(nameof(IsKeepSession));
-        OnPropertyChanged(nameof(ReduceAnimations));
-    }
+	public string UpdateStatusText
+	{
+		get
+		{
+			return _updateStatusText;
+		}
+		private set
+		{
+			SetProperty(ref _updateStatusText, value, "UpdateStatusText");
+		}
+	}
+
+	public bool IsLangAuto
+	{
+		get
+		{
+			return Current.Language == "auto";
+		}
+		set
+		{
+			if (value)
+			{
+				Apply((AppSettings s) => s with
+				{
+					Language = "auto"
+				});
+			}
+		}
+	}
+
+	public bool IsLangPt
+	{
+		get
+		{
+			return Current.Language == "pt-BR";
+		}
+		set
+		{
+			if (value)
+			{
+				Apply((AppSettings s) => s with
+				{
+					Language = "pt-BR"
+				});
+			}
+		}
+	}
+
+	public bool IsLangEn
+	{
+		get
+		{
+			return Current.Language == "en";
+		}
+		set
+		{
+			if (value)
+			{
+				Apply((AppSettings s) => s with
+				{
+					Language = "en"
+				});
+			}
+		}
+	}
+
+	public bool IsUpdateAsk
+	{
+		get
+		{
+			return Current.UpdateMode == UpdateMode.Ask;
+		}
+		set
+		{
+			if (value)
+			{
+				Apply((AppSettings s) => s with
+				{
+					UpdateMode = UpdateMode.Ask
+				});
+			}
+		}
+	}
+
+	public bool IsUpdateAuto
+	{
+		get
+		{
+			return Current.UpdateMode == UpdateMode.Automatic;
+		}
+		set
+		{
+			if (value)
+			{
+				Apply((AppSettings s) => s with
+				{
+					UpdateMode = UpdateMode.Automatic
+				});
+			}
+		}
+	}
+
+	public bool IsUpdateOff
+	{
+		get
+		{
+			return Current.UpdateMode == UpdateMode.Disabled;
+		}
+		set
+		{
+			if (value)
+			{
+				Apply((AppSettings s) => s with
+				{
+					UpdateMode = UpdateMode.Disabled
+				});
+			}
+		}
+	}
+
+	public bool StartWithWindows
+	{
+		get
+		{
+			return Current.StartWithWindows;
+		}
+		set
+		{
+			try
+			{
+				_autoStart.SetEnabled(value);
+				Apply((AppSettings s) => s with
+				{
+					StartWithWindows = value
+				});
+				base.Services.SetStatus(Loc.T(value ? "Settings.Status.AutoStartOn" : "Settings.Status.AutoStartOff"));
+			}
+			catch (Exception ex) when (((ex is IOException || ex is UnauthorizedAccessException || ex is InvalidOperationException) ? 1 : 0) != 0)
+			{
+				base.Services.ReportError(ex);
+			}
+		}
+	}
+
+	public bool StartMinimized
+	{
+		get
+		{
+			return Current.StartMinimized;
+		}
+		set
+		{
+			Apply((AppSettings s) => s with
+			{
+				StartMinimized = value
+			});
+		}
+	}
+
+	public bool CloseToTray
+	{
+		get
+		{
+			return Current.CloseToTray;
+		}
+		set
+		{
+			Apply((AppSettings s) => s with
+			{
+				CloseToTray = value
+			});
+		}
+	}
+
+	public bool HideSensitiveData
+	{
+		get
+		{
+			return Current.HideSensitiveData;
+		}
+		set
+		{
+			Apply((AppSettings s) => s with
+			{
+				HideSensitiveData = value
+			});
+		}
+	}
+
+	public bool IsAutoHide
+	{
+		get
+		{
+			return Current.RevealMode == RevealMode.AutoHideAfterDelay;
+		}
+		set
+		{
+			if (value)
+			{
+				Apply((AppSettings s) => s with
+				{
+					RevealMode = RevealMode.AutoHideAfterDelay
+				});
+			}
+		}
+	}
+
+	public bool IsHideOnLeave
+	{
+		get
+		{
+			return Current.RevealMode == RevealMode.HideWhenLeavingSection;
+		}
+		set
+		{
+			if (value)
+			{
+				Apply((AppSettings s) => s with
+				{
+					RevealMode = RevealMode.HideWhenLeavingSection
+				});
+			}
+		}
+	}
+
+	public bool IsKeepSession
+	{
+		get
+		{
+			return Current.RevealMode == RevealMode.KeepForSession;
+		}
+		set
+		{
+			if (value)
+			{
+				Apply((AppSettings s) => s with
+				{
+					RevealMode = RevealMode.KeepForSession
+				});
+			}
+		}
+	}
+
+	public string RevealSecondsText
+	{
+		get
+		{
+			return _revealSecondsText;
+		}
+		set
+		{
+			if (!SetProperty(ref _revealSecondsText, value, "RevealSecondsText"))
+			{
+				return;
+			}
+			if (int.TryParse(value, out var seconds) && seconds >= 5 && seconds <= 300)
+			{
+				RevealSecondsError = string.Empty;
+				Apply((AppSettings s) => s with
+				{
+					RevealSeconds = seconds
+				});
+			}
+			else
+			{
+				RevealSecondsError = Loc.T("Settings.RevealError");
+			}
+		}
+	}
+
+	public string RevealSecondsError
+	{
+		get
+		{
+			return _revealSecondsError;
+		}
+		private set
+		{
+			SetProperty(ref _revealSecondsError, value, "RevealSecondsError");
+		}
+	}
+
+	public bool ReduceAnimations
+	{
+		get
+		{
+			return Current.ReduceAnimations;
+		}
+		set
+		{
+			Apply((AppSettings s) => s with
+			{
+				ReduceAnimations = value
+			});
+		}
+	}
+
+	public bool SmoothScroll
+	{
+		get
+		{
+			return Current.SmoothScroll;
+		}
+		set
+		{
+			Apply((AppSettings s) => s with
+			{
+				SmoothScroll = value
+			});
+		}
+	}
+
+	public SettingsViewModel(AppServices services) : base("Settings", services)
+	{
+		AppServices services2 = services;
+		_revealSecondsText = services2.Settings.Current.RevealSeconds.ToString();
+		SettingsPath = new SensitiveField(services2.Privacy, SensitiveCategory.FilePath, () => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VznBooster", "settings.json"));
+		ResetCommand = new RelayCommand(ResetDefaults);
+		RestartAsAdminCommand = new RelayCommand(delegate
+		{
+			AdminFlows.RestartAsAdministrator(services2);
+		}, () => !services2.Elevation.IsElevated);
+		CheckUpdatesCommand = new RelayCommand(CheckUpdates);
+		VersionText = "VZN Booster " + (typeof(SettingsViewModel).Assembly.GetName().Version?.ToString(3) ?? "?");
+		_updateStatusText = DefaultUpdateStatus();
+		Loc.LanguageChanged += OnLanguageChanged;
+	}
+
+	private string DefaultUpdateStatus()
+	{
+		return Loc.T(base.Services.Updates.IsInstalled ? "Settings.Updates.Installed" : "Settings.Updates.Standalone");
+	}
+
+	private void OnLanguageChanged()
+	{
+		OnPropertyChanged("ElevationText");
+		if (_updateStatusIsDefault)
+		{
+			UpdateStatusText = DefaultUpdateStatus();
+		}
+	}
+
+	private async void CheckUpdates()
+	{
+		if (_checkingUpdates)
+		{
+			return;
+		}
+		_checkingUpdates = true;
+		_updateStatusIsDefault = false;
+		UpdateStatusText = Loc.T("Settings.Updates.Checking");
+		try
+		{
+			UpdateStatusText = await UpdateFlows.CheckInteractivelyAsync(base.Services, silentWhenUpToDate: false);
+		}
+		finally
+		{
+			_checkingUpdates = false;
+		}
+	}
+
+	private void Apply(Func<AppSettings, AppSettings> change)
+	{
+		try
+		{
+			base.Services.Settings.Update(change);
+		}
+		catch (Exception ex) when (((ex is IOException || ex is UnauthorizedAccessException) ? 1 : 0) != 0)
+		{
+			base.Services.ReportError(ex);
+		}
+		RefreshAll();
+	}
+
+	private void ResetDefaults()
+	{
+		try
+		{
+			_autoStart.SetEnabled(AppSettings.Default.StartWithWindows);
+		}
+		catch (Exception ex) when (((ex is IOException || ex is UnauthorizedAccessException || ex is InvalidOperationException) ? 1 : 0) != 0)
+		{
+			base.Services.ReportError(ex);
+		}
+		Apply((AppSettings _) => AppSettings.Default);
+		_revealSecondsText = Current.RevealSeconds.ToString();
+		RevealSecondsError = string.Empty;
+		OnPropertyChanged("RevealSecondsText");
+		base.Services.SetStatus(Loc.T("Settings.Status.Reset"));
+	}
+
+	private void RefreshAll()
+	{
+		OnPropertyChanged("StartWithWindows");
+		OnPropertyChanged("StartMinimized");
+		OnPropertyChanged("CloseToTray");
+		OnPropertyChanged("HideSensitiveData");
+		OnPropertyChanged("IsAutoHide");
+		OnPropertyChanged("IsHideOnLeave");
+		OnPropertyChanged("IsKeepSession");
+		OnPropertyChanged("ReduceAnimations");
+		OnPropertyChanged("SmoothScroll");
+		OnPropertyChanged("IsUpdateAsk");
+		OnPropertyChanged("IsUpdateAuto");
+		OnPropertyChanged("IsUpdateOff");
+		OnPropertyChanged("IsLangAuto");
+		OnPropertyChanged("IsLangPt");
+		OnPropertyChanged("IsLangEn");
+	}
 }

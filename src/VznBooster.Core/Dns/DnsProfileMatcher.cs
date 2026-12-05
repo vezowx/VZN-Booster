@@ -1,26 +1,37 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 
 namespace VznBooster.Core.Dns;
 
 public static class DnsProfileMatcher
 {
-    /// <summary>Retorna o perfil conhecido se TODOS os endereços informados pertencem a ele; senão null.</summary>
-    public static DnsProfile? Identify(IEnumerable<string> addresses)
-    {
-        ArgumentNullException.ThrowIfNull(addresses);
-        var parsed = new List<string>();
-        foreach (var a in addresses)
-        {
-            if (!IPAddress.TryParse(a, out var ip)) return null;
-            parsed.Add(ip.ToString());
-        }
-        if (parsed.Count == 0) return null;
-
-        foreach (var p in DnsProfiles.All)
-        {
-            var set = p.IPv4.Concat(p.IPv6).Select(x => IPAddress.Parse(x).ToString()).ToHashSet();
-            if (parsed.All(set.Contains)) return p;
-        }
-        return null;
-    }
+	public static DnsProfile? Identify(IEnumerable<string> addresses)
+	{
+		ArgumentNullException.ThrowIfNull(addresses, "addresses");
+		List<string> list = new List<string>();
+		foreach (string address2 in addresses)
+		{
+			if (!IPAddress.TryParse(address2, out IPAddress address))
+			{
+				return null;
+			}
+			list.Add(address.ToString());
+		}
+		if (list.Count == 0)
+		{
+			return null;
+		}
+		foreach (DnsProfile item in DnsProfiles.All)
+		{
+			HashSet<string> hashSet = (from x in item.IPv4.Concat(item.IPv6)
+				select IPAddress.Parse(x).ToString()).ToHashSet();
+			if (list.All(hashSet.Contains))
+			{
+				return item;
+			}
+		}
+		return null;
+	}
 }

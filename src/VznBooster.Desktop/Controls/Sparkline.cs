@@ -1,104 +1,132 @@
+using System;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Media;
 
 namespace VznBooster.Desktop.Controls;
 
-/// <summary>Gráfico de linha leve, desenhado direto no DrawingContext (sem bibliotecas). Sem dados suficientes, não desenha a linha.</summary>
 public sealed class Sparkline : FrameworkElement
 {
-    public static readonly DependencyProperty ValuesProperty = DependencyProperty.Register(
-        nameof(Values), typeof(IReadOnlyList<double>), typeof(Sparkline),
-        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+	public static readonly DependencyProperty ValuesProperty = DependencyProperty.Register("Values", typeof(IReadOnlyList<double>), typeof(Sparkline), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
-    public static readonly DependencyProperty StrokeProperty = DependencyProperty.Register(
-        nameof(Stroke), typeof(Brush), typeof(Sparkline),
-        new FrameworkPropertyMetadata(Brushes.DeepSkyBlue, FrameworkPropertyMetadataOptions.AffectsRender));
+	public static readonly DependencyProperty StrokeProperty = DependencyProperty.Register("Stroke", typeof(Brush), typeof(Sparkline), new FrameworkPropertyMetadata(Brushes.DeepSkyBlue, FrameworkPropertyMetadataOptions.AffectsRender));
 
-    public static readonly DependencyProperty MaximumProperty = DependencyProperty.Register(
-        nameof(Maximum), typeof(double), typeof(Sparkline),
-        new FrameworkPropertyMetadata(100.0, FrameworkPropertyMetadataOptions.AffectsRender));
+	public static readonly DependencyProperty MaximumProperty = DependencyProperty.Register("Maximum", typeof(double), typeof(Sparkline), new FrameworkPropertyMetadata(100.0, FrameworkPropertyMetadataOptions.AffectsRender));
 
-    public static readonly DependencyProperty CapacityProperty = DependencyProperty.Register(
-        nameof(Capacity), typeof(int), typeof(Sparkline),
-        new FrameworkPropertyMetadata(60, FrameworkPropertyMetadataOptions.AffectsRender));
+	public static readonly DependencyProperty CapacityProperty = DependencyProperty.Register("Capacity", typeof(int), typeof(Sparkline), new FrameworkPropertyMetadata(60, FrameworkPropertyMetadataOptions.AffectsRender));
 
-    public IReadOnlyList<double>? Values
-    {
-        get => (IReadOnlyList<double>?)GetValue(ValuesProperty);
-        set => SetValue(ValuesProperty, value);
-    }
+	public IReadOnlyList<double>? Values
+	{
+		get
+		{
+			return (IReadOnlyList<double>)GetValue(ValuesProperty);
+		}
+		set
+		{
+			SetValue(ValuesProperty, value);
+		}
+	}
 
-    public Brush Stroke
-    {
-        get => (Brush)GetValue(StrokeProperty);
-        set => SetValue(StrokeProperty, value);
-    }
+	public Brush Stroke
+	{
+		get
+		{
+			return (Brush)GetValue(StrokeProperty);
+		}
+		set
+		{
+			SetValue(StrokeProperty, value);
+		}
+	}
 
-    public double Maximum
-    {
-        get => (double)GetValue(MaximumProperty);
-        set => SetValue(MaximumProperty, value);
-    }
+	public double Maximum
+	{
+		get
+		{
+			return (double)GetValue(MaximumProperty);
+		}
+		set
+		{
+			SetValue(MaximumProperty, value);
+		}
+	}
 
-    public int Capacity
-    {
-        get => (int)GetValue(CapacityProperty);
-        set => SetValue(CapacityProperty, value);
-    }
+	public int Capacity
+	{
+		get
+		{
+			return (int)GetValue(CapacityProperty);
+		}
+		set
+		{
+			SetValue(CapacityProperty, value);
+		}
+	}
 
-    protected override void OnRender(DrawingContext dc)
-    {
-        double w = ActualWidth, h = ActualHeight;
-        if (w < 4 || h < 4) return;
-
-        var gridPen = new Pen(new SolidColorBrush(Color.FromArgb(34, 255, 255, 255)), 1);
-        gridPen.Freeze();
-        for (var i = 1; i <= 3; i++)
-        {
-            var y = Math.Round(h * i / 4) + 0.5;
-            dc.DrawLine(gridPen, new Point(0, y), new Point(w, y));
-        }
-
-        var values = Values;
-        if (values is null || values.Count < 2) return;
-
-        var max = Maximum > 0 ? Maximum : 100.0;
-        var capacity = Math.Max(2, Capacity);
-        var n = Math.Min(values.Count, capacity);
-        var offset = values.Count - n;
-        var step = w / (capacity - 1);
-
-        var points = new Point[n];
-        for (var i = 0; i < n; i++)
-        {
-            var x = w - (n - 1 - i) * step;
-            var ratio = Math.Clamp(values[offset + i] / max, 0, 1);
-            points[i] = new Point(x, h - 2 - ratio * (h - 4));
-        }
-
-        if (Stroke is SolidColorBrush sb)
-        {
-            var fill = new StreamGeometry();
-            using (var ctx = fill.Open())
-            {
-                ctx.BeginFigure(new Point(points[0].X, h), true, true);
-                foreach (var p in points) ctx.LineTo(p, true, false);
-                ctx.LineTo(new Point(points[n - 1].X, h), true, false);
-            }
-            fill.Freeze();
-            var c = sb.Color;
-            var gradient = new LinearGradientBrush(Color.FromArgb(80, c.R, c.G, c.B), Color.FromArgb(0, c.R, c.G, c.B), 90);
-            gradient.Freeze();
-            dc.DrawGeometry(gradient, null, fill);
-        }
-
-        var line = new StreamGeometry();
-        using (var ctx = line.Open())
-        {
-            ctx.BeginFigure(points[0], false, false);
-            for (var i = 1; i < n; i++) ctx.LineTo(points[i], true, true);
-        }
-        line.Freeze();
-        dc.DrawGeometry(null, new Pen(Stroke, 2) { LineJoin = PenLineJoin.Round }, line);
-    }
+	protected override void OnRender(DrawingContext dc)
+	{
+		double actualWidth = base.ActualWidth;
+		double actualHeight = base.ActualHeight;
+		if (actualWidth < 4.0 || actualHeight < 4.0)
+		{
+			return;
+		}
+		Pen pen = new Pen(new SolidColorBrush(Color.FromArgb(34, byte.MaxValue, byte.MaxValue, byte.MaxValue)), 1.0);
+		pen.Freeze();
+		for (int i = 1; i <= 3; i++)
+		{
+			double y = Math.Round(actualHeight * (double)i / 4.0) + 0.5;
+			dc.DrawLine(pen, new Point(0.0, y), new Point(actualWidth, y));
+		}
+		IReadOnlyList<double> values = Values;
+		if (values == null || values.Count < 2)
+		{
+			return;
+		}
+		double num = ((Maximum > 0.0) ? Maximum : 100.0);
+		int num2 = Math.Max(2, Capacity);
+		int num3 = Math.Min(values.Count, num2);
+		int num4 = values.Count - num3;
+		double num5 = actualWidth / (double)(num2 - 1);
+		Point[] array = new Point[num3];
+		for (int j = 0; j < num3; j++)
+		{
+			double x = actualWidth - (double)(num3 - 1 - j) * num5;
+			double num6 = Math.Clamp(values[num4 + j] / num, 0.0, 1.0);
+			array[j] = new Point(x, actualHeight - 2.0 - num6 * (actualHeight - 4.0));
+		}
+		if (Stroke is SolidColorBrush solidColorBrush)
+		{
+			StreamGeometry streamGeometry = new StreamGeometry();
+			using (StreamGeometryContext streamGeometryContext = streamGeometry.Open())
+			{
+				streamGeometryContext.BeginFigure(new Point(array[0].X, actualHeight), isFilled: true, isClosed: true);
+				Point[] array2 = array;
+				foreach (Point point in array2)
+				{
+					streamGeometryContext.LineTo(point, isStroked: true, isSmoothJoin: false);
+				}
+				streamGeometryContext.LineTo(new Point(array[num3 - 1].X, actualHeight), isStroked: true, isSmoothJoin: false);
+			}
+			streamGeometry.Freeze();
+			Color color = solidColorBrush.Color;
+			LinearGradientBrush linearGradientBrush = new LinearGradientBrush(Color.FromArgb(80, color.R, color.G, color.B), Color.FromArgb(0, color.R, color.G, color.B), 90.0);
+			linearGradientBrush.Freeze();
+			dc.DrawGeometry(linearGradientBrush, null, streamGeometry);
+		}
+		StreamGeometry streamGeometry2 = new StreamGeometry();
+		using (StreamGeometryContext streamGeometryContext2 = streamGeometry2.Open())
+		{
+			streamGeometryContext2.BeginFigure(array[0], isFilled: false, isClosed: false);
+			for (int l = 1; l < num3; l++)
+			{
+				streamGeometryContext2.LineTo(array[l], isStroked: true, isSmoothJoin: true);
+			}
+		}
+		streamGeometry2.Freeze();
+		dc.DrawGeometry(null, new Pen(Stroke, 2.0)
+		{
+			LineJoin = PenLineJoin.Round
+		}, streamGeometry2);
+	}
 }

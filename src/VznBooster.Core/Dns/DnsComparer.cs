@@ -1,85 +1,110 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
+using System.Threading;
+using System.Threading.Tasks;
 using VznBooster.Core.Networking;
 
 namespace VznBooster.Core.Dns;
 
-public sealed record DnsCandidate(string Id, string Name, string Server);
-
-public sealed record DnsProviderResult(DnsCandidate Candidate, LatencyStats Stats, int Failures, int Queries);
-
-public sealed record DnsComparison(
-    IReadOnlyList<DnsProviderResult> Results, string? BestId, string Verdict, MeasurementKind Kind, DateTimeOffset StartedUtc);
-
-/// <summary>
-/// Compara o tempo de resolução DNS medido NESTA conexão e NESTE momento. Só aponta um vencedor quando a diferença é
-/// significativa (≥ 3 ms e ≥ 20% sobre o segundo colocado); caso contrário informa que não há diferença significativa.
-/// </summary>
 public sealed class DnsComparer
 {
-    public static readonly IReadOnlyList<string> Domains = new[] { "example.com", "wikipedia.org", "iana.org", "mozilla.org" };
-    public const int MaxCandidates = 8;
-    public const double MinAbsoluteDiffMs = 3;
-    public const double MinRelativeDiff = 0.20;
-    private const string Caveat = " Menor tempo de resolução de nomes não significa menor ping dentro de um jogo.";
+	public static readonly IReadOnlyList<string> Domains = new string[4] { "example.com", "wikipedia.org", "iana.org", "mozilla.org" };
 
-    private readonly IDnsProbe _probe;
+	public const int MaxCandidates = 8;
 
-    public DnsComparer(IDnsProbe probe) => _probe = probe ?? throw new ArgumentNullException(nameof(probe));
+	public const double MinAbsoluteDiffMs = 3.0;
 
-    public async Task<DnsComparison> RunAsync(IReadOnlyList<DnsCandidate> candidates, int rounds, TimeSpan timeout,
-        IProgress<string>? progress = null, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(candidates);
-        if (candidates.Count == 0 || candidates.Count > MaxCandidates)
-            throw new ArgumentException($"Informe de 1 a {MaxCandidates} servidores.", nameof(candidates));
-        if (rounds < 1 || rounds > 5) throw new ArgumentOutOfRangeException(nameof(rounds), "Use de 1 a 5 rodadas.");
-        if (timeout < TimeSpan.FromMilliseconds(200) || timeout > TimeSpan.FromSeconds(10))
-            throw new ArgumentOutOfRangeException(nameof(timeout), "Timeout deve estar entre 200 ms e 10 s.");
-        foreach (var c in candidates)
-            if (!IPAddress.TryParse(c.Server, out var ip) || ip.AddressFamily != AddressFamily.InterNetwork)
-                throw new ArgumentException($"Servidor inválido para {c.Name}: use um endereço IPv4.", nameof(candidates));
+	public const double MinRelativeDiff = 0.2;
 
-        var started = DateTimeOffset.UtcNow;
-        var results = new List<DnsProviderResult>();
-        foreach (var candidate in candidates)
-        {
-            ct.ThrowIfCancellationRequested();
-            progress?.Report(candidate.Name);
-            var samples = new List<double?>();
-            var failures = 0;
-            for (var r = 0; r < rounds; r++)
-                foreach (var domain in Domains)
-                {
-                    ct.ThrowIfCancellationRequested();
-                    var p = await _probe.QueryAsync(candidate.Server, domain, timeout, ct).ConfigureAwait(false);
-                    if (p.Status == DnsProbeStatus.Answered && p.Ms is { } ms) samples.Add(ms);
-                    else { samples.Add(null); failures++; }
-                }
-            results.Add(new DnsProviderResult(candidate, LatencyStats.FromSamples(samples), failures, samples.Count));
-        }
+	private const string Caveat = " Menor tempo de resolução de nomes não significa menor ping dentro de um jogo.";
 
-        var (best, verdict) = Judge(results);
-        var kind = results.Any(r => r.Stats.Received > 0) ? MeasurementKind.Measured : MeasurementKind.Unavailable;
-        return new DnsComparison(results, best, verdict, kind, started);
-    }
+	private readonly IDnsProbe _probe;
 
-    public static (string? BestId, string Verdict) Judge(IReadOnlyList<DnsProviderResult> results)
-    {
-        var eligible = results
-            .Where(r => r.Stats.AvgMs is not null && r.Stats.Received * 2 >= r.Queries)
-            .OrderBy(r => r.Stats.AvgMs!.Value)
-            .ToList();
-        if (eligible.Count < 2)
-            return (null, "Dados insuficientes para comparar: menos de dois servidores responderam à maioria das consultas." + Caveat);
+	public DnsComparer(IDnsProbe probe)
+	{
+		_probe = probe ?? throw new ArgumentNullException("probe");
+	}
 
-        var best = eligible[0];
-        var second = eligible[1];
-        var diff = second.Stats.AvgMs!.Value - best.Stats.AvgMs!.Value;
-        var relative = second.Stats.AvgMs.Value > 0 ? diff / second.Stats.AvgMs.Value : 0;
-        if (diff >= MinAbsoluteDiffMs && relative >= MinRelativeDiff)
-            return (best.Candidate.Id,
-                $"{best.Candidate.Name} respondeu mais rápido neste momento ({best.Stats.AvgMs.Value:0.0} ms de média contra {second.Stats.AvgMs.Value:0.0} ms do segundo colocado)." + Caveat);
-        return (null, "Sem diferença significativa entre os servidores testados (critério: pelo menos 3 ms e 20% sobre o segundo colocado)." + Caveat);
-    }
+	public async Task<DnsComparison> RunAsync(IReadOnlyList<DnsCandidate> candidates, int rounds, TimeSpan timeout, IProgress<string>? progress = null, CancellationToken ct = default(CancellationToken))
+	{
+		ArgumentNullException.ThrowIfNull(candidates, "candidates");
+		if (candidates.Count == 0 || candidates.Count > 8)
+		{
+			throw new ArgumentException($"Informe de 1 a {8} servidores.", "candidates");
+		}
+		if (rounds < 1 || rounds > 5)
+		{
+			throw new ArgumentOutOfRangeException("rounds", "Use de 1 a 5 rodadas.");
+		}
+		if (timeout < TimeSpan.FromMilliseconds(200.0) || timeout > TimeSpan.FromSeconds(10.0))
+		{
+			throw new ArgumentOutOfRangeException("timeout", "Timeout deve estar entre 200 ms e 10 s.");
+		}
+		foreach (DnsCandidate candidate2 in candidates)
+		{
+			if (!IPAddress.TryParse(candidate2.Server, out IPAddress address) || address.AddressFamily != AddressFamily.InterNetwork)
+			{
+				throw new ArgumentException("Servidor inválido para " + candidate2.Name + ": use um endereço IPv4.", "candidates");
+			}
+		}
+		DateTimeOffset started = DateTimeOffset.UtcNow;
+		List<DnsProviderResult> results = new List<DnsProviderResult>();
+		foreach (DnsCandidate candidate in candidates)
+		{
+			ct.ThrowIfCancellationRequested();
+			progress?.Report(candidate.Name);
+			List<double?> samples = new List<double?>();
+			int failures = 0;
+			for (int r2 = 0; r2 < rounds; r2++)
+			{
+				foreach (string domain in Domains)
+				{
+					ct.ThrowIfCancellationRequested();
+					DnsProbeResult dnsProbeResult = await _probe.QueryAsync(candidate.Server, domain, timeout, ct).ConfigureAwait(continueOnCapturedContext: false);
+					if (dnsProbeResult.Status == DnsProbeStatus.Answered)
+					{
+						double? ms = dnsProbeResult.Ms;
+						if (ms.HasValue)
+						{
+							double valueOrDefault = ms.GetValueOrDefault();
+							samples.Add(valueOrDefault);
+							continue;
+						}
+					}
+					samples.Add(null);
+					failures++;
+				}
+			}
+			results.Add(new DnsProviderResult(candidate, LatencyStats.FromSamples(samples), failures, samples.Count));
+		}
+		(string? BestId, string Verdict) tuple = Judge(results);
+		string item = tuple.BestId;
+		string item2 = tuple.Verdict;
+		MeasurementKind kind = ((!results.Any((DnsProviderResult r) => r.Stats.Received > 0)) ? MeasurementKind.Unavailable : MeasurementKind.Measured);
+		return new DnsComparison(results, item, item2, kind, started);
+	}
+
+	public static (string? BestId, string Verdict) Judge(IReadOnlyList<DnsProviderResult> results)
+	{
+		List<DnsProviderResult> list = (from r in results
+			where r.Stats.AvgMs.HasValue && r.Stats.Received * 2 >= r.Queries
+			orderby r.Stats.AvgMs.Value
+			select r).ToList();
+		if (list.Count < 2)
+		{
+			return (BestId: null, Verdict: "Dados insuficientes para comparar: menos de dois servidores responderam à maioria das consultas. Menor tempo de resolução de nomes não significa menor ping dentro de um jogo.");
+		}
+		DnsProviderResult dnsProviderResult = list[0];
+		DnsProviderResult dnsProviderResult2 = list[1];
+		double num = dnsProviderResult2.Stats.AvgMs.Value - dnsProviderResult.Stats.AvgMs.Value;
+		double num2 = ((dnsProviderResult2.Stats.AvgMs.Value > 0.0) ? (num / dnsProviderResult2.Stats.AvgMs.Value) : 0.0);
+		if (num >= 3.0 && num2 >= 0.2)
+		{
+			return (BestId: dnsProviderResult.Candidate.Id, Verdict: $"{dnsProviderResult.Candidate.Name} respondeu mais rápido neste momento ({dnsProviderResult.Stats.AvgMs.Value:0.0} ms de média contra {dnsProviderResult2.Stats.AvgMs.Value:0.0} ms do segundo colocado)." + " Menor tempo de resolução de nomes não significa menor ping dentro de um jogo.");
+		}
+		return (BestId: null, Verdict: "Sem diferença significativa entre os servidores testados (critério: pelo menos 3 ms e 20% sobre o segundo colocado). Menor tempo de resolução de nomes não significa menor ping dentro de um jogo.");
+	}
 }
