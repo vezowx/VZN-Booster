@@ -51,8 +51,8 @@ public sealed class StartupEnumerator
 	{
 		List<StartupEntry> list = new List<StartupEntry>();
 		AddRegistry(list, StartupHive.CurrentUser, "Software\\Microsoft\\Windows\\CurrentVersion\\Run", "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run", StartupSource.CurrentUserRun, canChange: true, null);
-		AddRegistry(list, StartupHive.LocalMachine, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run", "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run", StartupSource.MachineRun, canChange: false, "Exige administrador para alterar; não suportado nesta versão.");
-		AddRegistry(list, StartupHive.LocalMachine, "SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Run", "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run32", StartupSource.MachineRun32, canChange: false, "Exige administrador para alterar; não suportado nesta versão.");
+		AddRegistry(list, StartupHive.LocalMachine, "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run", "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run", StartupSource.MachineRun, canChange: false, "Requires administrator to change. Not supported in this version.");
+		AddRegistry(list, StartupHive.LocalMachine, "SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Run", "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run32", StartupSource.MachineRun32, canChange: false, "Requires administrator to change. Not supported in this version.");
 		if (!string.IsNullOrWhiteSpace(_userStartupFolder))
 		{
 			foreach (string item in _listFolderFiles(_userStartupFolder).OrderBy<string, string>((string f) => f, StringComparer.OrdinalIgnoreCase))
@@ -64,7 +64,7 @@ public sealed class StartupEnumerator
 				if (!text2.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase))
 				{
 					byte[] binary = _registry.GetBinary(StartupHive.CurrentUser, "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\StartupFolder", text2);
-					list.Add(new StartupEntry($"{3}|{text2}", Path.GetFileNameWithoutExtension(text2), StartupSource.UserStartupFolder, item, null, ExecutableExists: true, null, StartupApprovedState.IsEnabled(binary), CanChange: true, LooksSecurity(text2), "Atalho na pasta Inicializar; o destino do atalho não é lido nesta versão."));
+					list.Add(new StartupEntry($"{StartupSource.UserStartupFolder}|{text2}", Path.GetFileNameWithoutExtension(text2), StartupSource.UserStartupFolder, item, null, ExecutableExists: true, null, StartupApprovedState.IsEnabled(binary), CanChange: true, LooksSecurity(text2), "Shortcut in the Startup folder. The shortcut target is not read in this version."));
 				}
 			}
 		}
@@ -82,7 +82,7 @@ public sealed class StartupEnumerator
 				bool flag = text2 != null && _fileExists(text2);
 				string text3 = ((flag && text2 != null) ? _publisherOf(text2) : null);
 				bool enabled = StartupApprovedState.IsEnabled(_registry.GetBinary(hive, approvedPath, item));
-				string note2 = ((!flag && text2 != null) ? "O executável não foi encontrado: a entrada pode estar quebrada (programa removido)." : note);
+				string note2 = ((!flag && text2 != null) ? "The executable was not found: the entry may be broken (program removed)." : note);
 				list.Add(new StartupEntry($"{source}|{item}", item, source, text, text2, flag, text3, enabled, canChange, LooksSecurity(item, text, text3), note2));
 			}
 		}

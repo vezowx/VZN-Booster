@@ -5,7 +5,7 @@
     <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,24" Text="{Binding Description}" />
     <Border Style="{StaticResource Card}">
       <StackPanel>
-        <TextBlock Text="Em desenvolvimento" Style="{StaticResource SectionTitle}" Foreground="{StaticResource WarnBrush}" />
+        <TextBlock Text="In development" Style="{StaticResource SectionTitle}" Foreground="{StaticResource WarnBrush}" />
         <TextBlock Style="{StaticResource Muted}" Margin="0,8,0,0" Text="{Binding Notice}" />
       </StackPanel>
     </Border>

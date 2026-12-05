@@ -68,7 +68,7 @@ public sealed class ToolsViewModel : PageViewModel
 
 	public bool HasResult => _result.Length > 0;
 
-	public ToolsViewModel(AppServices services) : base("Ferramentas", services)
+	public ToolsViewModel(AppServices services) : base("Tools", services)
 	{
 		AppServices services2 = services;
 		ToolsViewModel toolsViewModel = this;
@@ -86,8 +86,8 @@ public sealed class ToolsViewModel : PageViewModel
 				Groups.Add(new ToolGroupViewModel(group, list));
 			}
 		}
-		SfcCommand = new AsyncRelayCommand(() => toolsViewModel.RunIntegrityAsync("tool.sfc-verify", "Verificar arquivos do sistema (SFC)"), services2.ReportError, () => !toolsViewModel._busy);
-		DismCommand = new AsyncRelayCommand(() => toolsViewModel.RunIntegrityAsync("tool.dism-check", "Verificar imagem do Windows (DISM)"), services2.ReportError, () => !toolsViewModel._busy);
+		SfcCommand = new AsyncRelayCommand(() => toolsViewModel.RunIntegrityAsync("tool.sfc-verify", "Check system files (SFC)"), services2.ReportError, () => !toolsViewModel._busy);
+		DismCommand = new AsyncRelayCommand(() => toolsViewModel.RunIntegrityAsync("tool.dism-check", "Check Windows image (DISM)"), services2.ReportError, () => !toolsViewModel._busy);
 		CancelCommand = new RelayCommand(delegate
 		{
 			toolsViewModel._cts?.Cancel();
@@ -108,20 +108,20 @@ public sealed class ToolsViewModel : PageViewModel
 	{
 		if (!base.Services.Elevation.IsElevated)
 		{
-			base.Services.SetStatus("Esta verificação exige administrador. Reinicie o VZN Booster como administrador (Configurações → Permissões).");
+			base.Services.SetStatus("This check requires administrator rights. Restart VZN Booster as administrator (Settings > Permissions).");
 			return;
 		}
 		OperationCatalog.TryGet(operationId, out AllowedOperation op);
-		ConfirmRequest arg = new ConfirmRequest(title, "Executar \"" + title + "\"?", new string[4]
+		ConfirmRequest arg = new ConfirmRequest(title, "Run \"" + title + "\"?", new string[4]
 		{
 			op?.Description ?? title,
 			op?.Warning ?? string.Empty,
-			"Esta verificação não repara nada. Se ela indicar problemas, a decisão de reparar é sua e deve ser feita fora do VZN Booster.",
-			"Você pode cancelar durante a execução. O resultado é registrado nos logs."
-		}.Where((string l) => l.Length > 0).ToList(), "Executar");
+			"This check repairs nothing. If it finds problems, repairing is your decision and happens outside VZN Booster.",
+			"You can cancel while it runs. The result is saved in the logs."
+		}.Where((string l) => l.Length > 0).ToList(), "Run");
 		if (!base.Services.Confirm(arg))
 		{
-			base.Services.SetStatus("Nada foi executado.");
+			base.Services.SetStatus("Nothing ran.");
 			return;
 		}
 		using CancellationTokenSource cts = new CancellationTokenSource();
@@ -130,17 +130,17 @@ public sealed class ToolsViewModel : PageViewModel
 		Result = string.Empty;
 		try
 		{
-			base.Services.SetStatus(title + " em andamento… pode levar vários minutos.");
+			base.Services.SetStatus(title + " running… this can take several minutes.");
 			OperationLogEntry operationLogEntry = await _executor.ExecuteAsync(operationId, userConfirmed: true, null, cts.Token);
 			string text = OutputSummary.LastLines(operationLogEntry.StdOut);
 			Result = operationLogEntry.Result switch
 			{
-				OperationResult.Success => title + ": a ferramenta terminou com código 0 (nenhum problema reportado por ela).\n" + text, 
-				OperationResult.Cancelled => title + ": cancelada pelo usuário; nenhum resultado parcial é considerado.", 
-				OperationResult.Refused => title + ": recusada. " + operationLogEntry.StdErr, 
-				_ => title + ": a ferramenta terminou com código " + (operationLogEntry.ExitCode?.ToString() ?? "desconhecido") + ", o que pode indicar que foram encontrados problemas. " + ("Leia o resumo abaixo e os detalhes em Logs.\n" + text + "\n" + operationLogEntry.StdErr).Trim(), 
+				OperationResult.Success => title + ": the tool finished with code 0 (it reported no problems).\n" + text, 
+				OperationResult.Cancelled => title + ": cancelled by the user. No partial result is used.", 
+				OperationResult.Refused => title + ": refused. " + operationLogEntry.StdErr, 
+				_ => title + ": the tool finished with code " + (operationLogEntry.ExitCode?.ToString() ?? "unknown") + ", which can mean problems were found. " + ("Read the summary below and the details in Logs.\n" + text + "\n" + operationLogEntry.StdErr).Trim(), 
 			};
-			base.Services.SetStatus("Verificação finalizada.");
+			base.Services.SetStatus("Check finished.");
 		}
 		finally
 		{

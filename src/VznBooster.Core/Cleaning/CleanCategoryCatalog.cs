@@ -17,7 +17,7 @@ public static class CleanCategoryCatalog
 
 	private static readonly string[] ChromiumCacheDirs = new string[3] { "Cache", "Code Cache", "GPUCache" };
 
-	private const string ShaderNote = "Caches de shader são reconstruídos: jogos e programas podem demorar mais ou engasgar na primeira execução após a limpeza, até o cache ser refeito.";
+	private const string ShaderNote = "Shader caches are rebuilt: games and programs can take longer to start or stutter on the first run after cleaning, until the cache is rebuilt.";
 
 	public static IReadOnlyList<CleanCategory> Build(CleanEnvironment env)
 	{
@@ -26,11 +26,11 @@ public static class CleanCategoryCatalog
 		_ = env.RoamingAppData;
 		_ = env.ProgramFilesX86;
 		List<CleanCategory> list = new List<CleanCategory>();
-		list.Add(new CleanCategory("temp.user", "Arquivos temporários do usuário", "Conteúdo da pasta TEMP do usuário.", Safe(env.UserTemp), "*", Recursive: true, NeedsAdmin: false, NeedsAppClosed: false, null, SelectedByDefault: true));
-		list.Add(new CleanCategory("temp.windows", "Arquivos temporários do Windows", "Conteúdo de Windows\\Temp. A exclusão costuma exigir administrador; sem ele, itens protegidos são ignorados.", Safe(Combine(env.WindowsDir, "Temp")), "*", Recursive: true, NeedsAdmin: true, NeedsAppClosed: false, null, SelectedByDefault: false));
-		list.Add(new CleanCategory("cache.thumbnails", "Cache de miniaturas", "Arquivos thumbcache do Explorer; o Windows os recria. O Explorer pode mantê-los em uso.", Safe(Combine(localAppData, "Microsoft", "Windows", "Explorer")), "thumbcache_*.db", Recursive: false, NeedsAdmin: false, NeedsAppClosed: false, null, SelectedByDefault: false, "Cache do Windows"));
-		list.Add(new CleanCategory("cache.shaders", "Cache de shaders do DirectX", "Reconstruível, mas jogos podem demorar mais na próxima abertura enquanto o cache é refeito.", Safe(Combine(localAppData, "D3DSCache")), "*", Recursive: true, NeedsAdmin: false, NeedsAppClosed: false, null, SelectedByDefault: false, "Cache do Windows"));
-		list.Add(new CleanCategory("cache.inetcache", "Cache de conteúdo da web do Windows", "Arquivos temporários de internet (INetCache) usados por componentes do Windows; são recriados quando necessário.", Safe(Combine(localAppData, "Microsoft", "Windows", "INetCache")), "*", Recursive: true, NeedsAdmin: false, NeedsAppClosed: false, null, SelectedByDefault: false, "Cache do Windows"));
+		list.Add(new CleanCategory("temp.user", "User temporary files", "Contents of the user's TEMP folder.", Safe(env.UserTemp), "*", Recursive: true, NeedsAdmin: false, NeedsAppClosed: false, null, SelectedByDefault: true));
+		list.Add(new CleanCategory("temp.windows", "Windows temporary files", "Contents of Windows\\Temp. Deleting usually requires administrator rights. Without them, protected items are skipped.", Safe(Combine(env.WindowsDir, "Temp")), "*", Recursive: true, NeedsAdmin: true, NeedsAppClosed: false, null, SelectedByDefault: false));
+		list.Add(new CleanCategory("cache.thumbnails", "Thumbnail cache", "Explorer thumbcache files. Windows recreates them. Explorer can keep them in use.", Safe(Combine(localAppData, "Microsoft", "Windows", "Explorer")), "thumbcache_*.db", Recursive: false, NeedsAdmin: false, NeedsAppClosed: false, null, SelectedByDefault: false, "Windows cache"));
+		list.Add(new CleanCategory("cache.shaders", "DirectX shader cache", "Rebuildable, but games can take longer to open next time while the cache is rebuilt.", Safe(Combine(localAppData, "D3DSCache")), "*", Recursive: true, NeedsAdmin: false, NeedsAppClosed: false, null, SelectedByDefault: false, "Windows cache"));
+		list.Add(new CleanCategory("cache.inetcache", "Windows web content cache", "Temporary internet files (INetCache) used by Windows components. They are recreated when needed.", Safe(Combine(localAppData, "Microsoft", "Windows", "INetCache")), "*", Recursive: true, NeedsAdmin: false, NeedsAppClosed: false, null, SelectedByDefault: false, "Windows cache"));
 		AddBrowsers(list, localAppData);
 		AddGpuCaches(list, env);
 		AddGaming(list, env);
@@ -85,22 +85,22 @@ public static class CleanCategoryCatalog
 		IReadOnlyList<string> readOnlyList = Existing(new string[3] { "DXCache", "GLCache", "ComputeCache" }.Select((string s) => Combine(local, "NVIDIA", s)));
 		if (readOnlyList.Count > 0)
 		{
-			list.Add(new CleanCategory("gpu.nvidia.user", "NVIDIA — cache de shaders (usuário)", "Caches DXCache/GLCache/ComputeCache do driver NVIDIA. Caches de shader são reconstruídos: jogos e programas podem demorar mais ou engasgar na primeira execução após a limpeza, até o cache ser refeito.", readOnlyList, "*", Recursive: true, NeedsAdmin: false, NeedsAppClosed: false, null, SelectedByDefault: false, "Caches de placa de vídeo"));
+			list.Add(new CleanCategory("gpu.nvidia.user", "NVIDIA shader cache (user)", "DXCache, GLCache and ComputeCache from the NVIDIA driver. Shader caches are rebuilt: games and programs can take longer to start or stutter on the first run after cleaning, until the cache is rebuilt.", readOnlyList, "*", Recursive: true, NeedsAdmin: false, NeedsAppClosed: false, null, SelectedByDefault: false, "Graphics driver caches"));
 		}
 		IReadOnlyList<string> readOnlyList2 = Existing(new string[1] { Combine(env.CommonAppData, "NVIDIA Corporation", "NV_Cache") });
 		if (readOnlyList2.Count > 0)
 		{
-			list.Add(new CleanCategory("gpu.nvidia.system", "NVIDIA — NV_Cache (sistema)", "Cache de shaders compartilhado do driver NVIDIA em ProgramData. Requer administrador. Caches de shader são reconstruídos: jogos e programas podem demorar mais ou engasgar na primeira execução após a limpeza, até o cache ser refeito.", readOnlyList2, "*", Recursive: true, NeedsAdmin: true, NeedsAppClosed: false, null, SelectedByDefault: false, "Caches de placa de vídeo"));
+			list.Add(new CleanCategory("gpu.nvidia.system", "NVIDIA NV_Cache (system)", "Shared NVIDIA driver shader cache in ProgramData. Requires administrator. Shader caches are rebuilt: games and programs can take longer to start or stutter on the first run after cleaning, until the cache is rebuilt.", readOnlyList2, "*", Recursive: true, NeedsAdmin: true, NeedsAppClosed: false, null, SelectedByDefault: false, "Graphics driver caches"));
 		}
 		IReadOnlyList<string> readOnlyList3 = Existing(new string[3] { "DxCache", "GLCache", "VkCache" }.Select((string s) => Combine(local, "AMD", s)));
 		if (readOnlyList3.Count > 0)
 		{
-			list.Add(new CleanCategory("gpu.amd", "AMD — caches de shaders", "Caches DxCache/GLCache/VkCache do driver AMD. Caches de shader são reconstruídos: jogos e programas podem demorar mais ou engasgar na primeira execução após a limpeza, até o cache ser refeito.", readOnlyList3, "*", Recursive: true, NeedsAdmin: false, NeedsAppClosed: false, null, SelectedByDefault: false, "Caches de placa de vídeo"));
+			list.Add(new CleanCategory("gpu.amd", "AMD shader caches", "DxCache, GLCache and VkCache from the AMD driver. Shader caches are rebuilt: games and programs can take longer to start or stutter on the first run after cleaning, until the cache is rebuilt.", readOnlyList3, "*", Recursive: true, NeedsAdmin: false, NeedsAppClosed: false, null, SelectedByDefault: false, "Graphics driver caches"));
 		}
 		IReadOnlyList<string> readOnlyList4 = Existing(new string[1] { Combine(local, "Intel", "ShaderCache") });
 		if (readOnlyList4.Count > 0)
 		{
-			list.Add(new CleanCategory("gpu.intel", "Intel — cache de shaders", "Cache de shaders do driver gráfico Intel. Caches de shader são reconstruídos: jogos e programas podem demorar mais ou engasgar na primeira execução após a limpeza, até o cache ser refeito.", readOnlyList4, "*", Recursive: true, NeedsAdmin: false, NeedsAppClosed: false, null, SelectedByDefault: false, "Caches de placa de vídeo"));
+			list.Add(new CleanCategory("gpu.intel", "Intel shader cache", "Intel graphics driver shader cache. Shader caches are rebuilt: games and programs can take longer to start or stutter on the first run after cleaning, until the cache is rebuilt.", readOnlyList4, "*", Recursive: true, NeedsAdmin: false, NeedsAppClosed: false, null, SelectedByDefault: false, "Graphics driver caches"));
 		}
 	}
 
@@ -111,12 +111,12 @@ public static class CleanCategoryCatalog
 		IReadOnlyList<string> readOnlyList = Existing(new string[1] { Combine(first, "appcache", "httpcache") });
 		if (readOnlyList.Count > 0)
 		{
-			list.Add(new CleanCategory("steam.httpcache", "Steam — cache web (httpcache)", "Cache de páginas e imagens da loja/biblioteca. A Steam o recria; não toca em jogos, saves ou downloads.", readOnlyList, "*", Recursive: true, NeedsAdmin: false, NeedsAppClosed: true, "Feche a Steam antes de limpar.", SelectedByDefault: false, "Aplicativos", CleanRisk.Low, null, IsRecycleBin: false, new string[1] { "steam" }));
+			list.Add(new CleanCategory("steam.httpcache", "Steam web cache (httpcache)", "Store and library page and image cache. Steam recreates it. Games, saves and downloads are not touched.", readOnlyList, "*", Recursive: true, NeedsAdmin: false, NeedsAppClosed: true, "Close Steam before cleaning.", SelectedByDefault: false, "Applications", CleanRisk.Low, null, IsRecycleBin: false, new string[1] { "steam" }));
 		}
 		IReadOnlyList<string> readOnlyList2 = Existing(new string[1] { Combine(first, "steamapps", "shadercache") });
 		if (readOnlyList2.Count > 0)
 		{
-			list.Add(new CleanCategory("steam.shadercache", "Steam — cache de shaders dos jogos", "Shaders pré-compilados de todos os jogos (pode ocupar vários GB). Caches de shader são reconstruídos: jogos e programas podem demorar mais ou engasgar na primeira execução após a limpeza, até o cache ser refeito.", readOnlyList2, "*", Recursive: true, NeedsAdmin: false, NeedsAppClosed: true, "Feche a Steam antes de limpar.", SelectedByDefault: false, "Aplicativos", CleanRisk.Moderate, "Cada jogo vai recompilar seus shaders na próxima execução: a primeira partida após a limpeza pode engasgar ou demorar mais para abrir. Isso não melhora FPS nem ping — serve apenas para liberar espaço ou resolver shader corrompido.", IsRecycleBin: false, new string[1] { "steam" }));
+			list.Add(new CleanCategory("steam.shadercache", "Steam game shader cache", "Precompiled shaders for every game (can take several GB). Shader caches are rebuilt: games and programs can take longer to start or stutter on the first run after cleaning, until the cache is rebuilt.", readOnlyList2, "*", Recursive: true, NeedsAdmin: false, NeedsAppClosed: true, "Close Steam before cleaning.", SelectedByDefault: false, "Applications", CleanRisk.Moderate, "Each game recompiles its shaders on the next run, so the first session after cleaning can stutter or take longer to open. This does not improve FPS or ping. Use it only to free space or fix a corrupted shader cache.", IsRecycleBin: false, new string[1] { "steam" }));
 		}
 		string text = Combine(localAppData, "EpicGamesLauncher", "Saved");
 		List<string> list2 = new List<string>();
@@ -137,7 +137,7 @@ public static class CleanCategoryCatalog
 		IReadOnlyList<string> readOnlyList3 = Existing(list3.Distinct<string>(StringComparer.OrdinalIgnoreCase));
 		if (readOnlyList3.Count > 0)
 		{
-			list.Add(new CleanCategory("epic.webcache", "Epic Games Launcher — cache web", "Cache da interface da loja; o launcher o recria. Detecta as variações webcache* e não toca em jogos instalados nem saves.", readOnlyList3, "*", Recursive: true, NeedsAdmin: false, NeedsAppClosed: true, "Feche a Epic Games antes de limpar.", SelectedByDefault: false, "Aplicativos", CleanRisk.Low, null, IsRecycleBin: false, new string[1] { "EpicGamesLauncher" }));
+			list.Add(new CleanCategory("epic.webcache", "Epic Games Launcher — cache web", "Store interface cache. The launcher recreates it. Detects webcache* variants and does not touch installed games or saves.", readOnlyList3, "*", Recursive: true, NeedsAdmin: false, NeedsAppClosed: true, "Close the Epic Games Launcher before cleaning.", SelectedByDefault: false, "Applications", CleanRisk.Low, null, IsRecycleBin: false, new string[1] { "EpicGamesLauncher" }));
 		}
 	}
 
@@ -159,13 +159,13 @@ public static class CleanCategoryCatalog
 			IReadOnlyList<string> readOnlyList = Existing(ChromiumCacheDirs.Select((string s) => Combine(roaming, folder, s)));
 			if (readOnlyList.Count != 0)
 			{
-				list.Add(new CleanCategory("app." + folder, item + " — caches", "Caches Cache/Code Cache/GPUCache. Não remove mensagens, servidores, login nem configurações.", readOnlyList, "*", Recursive: true, NeedsAdmin: false, NeedsAppClosed: true, "Feche o " + item + " antes de limpar.", SelectedByDefault: false, "Aplicativos", CleanRisk.Low, null, IsRecycleBin: false, new string[1] { item2 }));
+				list.Add(new CleanCategory("app." + folder, item + " — caches", "Cache, Code Cache and GPUCache folders. Messages, servers, sign-in and settings are not removed.", readOnlyList, "*", Recursive: true, NeedsAdmin: false, NeedsAppClosed: true, "Close " + item + " before cleaning.", SelectedByDefault: false, "Applications", CleanRisk.Low, null, IsRecycleBin: false, new string[1] { item2 }));
 			}
 		}
 		IReadOnlyList<string> readOnlyList2 = Existing(new string[3] { "Cache", "Code Cache", "GPUCache" }.Select((string s) => Combine(roaming, "Microsoft", "Teams", s)));
 		if (readOnlyList2.Count > 0)
 		{
-			list.Add(new CleanCategory("app.teams", "Microsoft Teams (clássico) — caches", "Caches do Teams clássico. Não remove conta, chats nem arquivos. O novo Teams (de pacote) não é coberto nesta versão.", readOnlyList2, "*", Recursive: true, NeedsAdmin: false, NeedsAppClosed: true, "Feche o Teams antes de limpar.", SelectedByDefault: false, "Aplicativos", CleanRisk.Low, null, IsRecycleBin: false, new string[1] { "Teams" }));
+			list.Add(new CleanCategory("app.teams", "Microsoft Teams (classic) caches", "Classic Teams caches. Account, chats and files are not removed. New Teams (packaged) is not covered in this version.", readOnlyList2, "*", Recursive: true, NeedsAdmin: false, NeedsAppClosed: true, "Close Teams before cleaning.", SelectedByDefault: false, "Applications", CleanRisk.Low, null, IsRecycleBin: false, new string[1] { "Teams" }));
 		}
 	}
 
@@ -173,17 +173,17 @@ public static class CleanCategoryCatalog
 	{
 		string local2 = local;
 		CleanEnvironment env2 = env;
-		list.Add(new CleanCategory("sys.recyclebin", "Lixeira", "Esvazia a Lixeira de todas as unidades.", Array.Empty<string>(), "*", Recursive: false, NeedsAdmin: false, NeedsAppClosed: false, null, SelectedByDefault: false, "Sistema e armazenamento", CleanRisk.Moderate, "Os itens da Lixeira serão excluídos permanentemente e não poderão ser restaurados. A operação não pode ser interrompida depois de iniciada.", IsRecycleBin: true));
-		list.Add(new CleanCategory("sys.deliveryopt", "Cache da Otimização de Entrega", "Arquivos de atualizações baixados para compartilhamento (Delivery Optimization); o Windows baixa de novo se precisar. Requer administrador.", Safe(Combine(env2.WindowsDir, "ServiceProfiles", "NetworkService", "AppData", "Local", "Microsoft", "Windows", "DeliveryOptimization", "Cache")), "*", Recursive: true, NeedsAdmin: true, NeedsAppClosed: false, null, SelectedByDefault: false, "Sistema e armazenamento"));
-		list.Add(new CleanCategory("diag.wer.user", "Relatórios de erro do Windows (usuário)", "Relatórios de erro já enviados ou na fila do usuário (WER).", SafeMany(new string[3] { "ReportArchive", "ReportQueue", "Temp" }.Select((string s) => Combine(local2, "Microsoft", "Windows", "WER", s))), "*", Recursive: true, NeedsAdmin: false, NeedsAppClosed: false, null, SelectedByDefault: false, "Sistema e armazenamento"));
-		list.Add(new CleanCategory("diag.wer.system", "Relatórios de erro do Windows (sistema)", "Relatórios de erro do sistema em ProgramData. Requer administrador.", SafeMany(new string[2] { "ReportArchive", "ReportQueue" }.Select((string s) => Combine(env2.CommonAppData, "Microsoft", "Windows", "WER", s))), "*", Recursive: true, NeedsAdmin: true, NeedsAppClosed: false, null, SelectedByDefault: false, "Sistema e armazenamento"));
-		list.Add(new CleanCategory("diag.crashdumps", "Despejos de falha de aplicativos", "Arquivos .dmp gerados quando aplicativos travam (pasta CrashDumps do usuário).", Safe(Combine(local2, "CrashDumps")), "*.dmp", Recursive: false, NeedsAdmin: false, NeedsAppClosed: false, null, SelectedByDefault: false, "Sistema e armazenamento", CleanRisk.Moderate, "Esses arquivos são usados para investigar travamentos de aplicativos. Depois de removidos, não será possível analisar falhas passadas."));
-		list.Add(new CleanCategory("diag.minidump", "Minidumps do Windows", "Arquivos .dmp de falhas graves (telas azuis) em Windows\\Minidump. Requer administrador.", Safe(Combine(env2.WindowsDir, "Minidump")), "*.dmp", Recursive: false, NeedsAdmin: true, NeedsAppClosed: false, null, SelectedByDefault: false, "Sistema e armazenamento", CleanRisk.Moderate, "Esses arquivos são usados para diagnosticar telas azuis. Depois de removidos, falhas passadas não poderão ser analisadas."));
+		list.Add(new CleanCategory("sys.recyclebin", "Recycle Bin", "Empties the Recycle Bin on all drives.", Array.Empty<string>(), "*", Recursive: false, NeedsAdmin: false, NeedsAppClosed: false, null, SelectedByDefault: false, "System and storage", CleanRisk.Moderate, "Items in the Recycle Bin are deleted permanently and cannot be restored. The operation cannot be stopped once it starts.", IsRecycleBin: true));
+		list.Add(new CleanCategory("sys.deliveryopt", "Delivery Optimization cache", "Update files downloaded for sharing (Delivery Optimization). Windows downloads them again if needed. Requires administrator.", Safe(Combine(env2.WindowsDir, "ServiceProfiles", "NetworkService", "AppData", "Local", "Microsoft", "Windows", "DeliveryOptimization", "Cache")), "*", Recursive: true, NeedsAdmin: true, NeedsAppClosed: false, null, SelectedByDefault: false, "System and storage"));
+		list.Add(new CleanCategory("diag.wer.user", "Windows Error Reporting (user)", "Error reports already sent or queued for the user (WER).", SafeMany(new string[3] { "ReportArchive", "ReportQueue", "Temp" }.Select((string s) => Combine(local2, "Microsoft", "Windows", "WER", s))), "*", Recursive: true, NeedsAdmin: false, NeedsAppClosed: false, null, SelectedByDefault: false, "System and storage"));
+		list.Add(new CleanCategory("diag.wer.system", "Windows Error Reporting (system)", "System error reports in ProgramData. Requires administrator.", SafeMany(new string[2] { "ReportArchive", "ReportQueue" }.Select((string s) => Combine(env2.CommonAppData, "Microsoft", "Windows", "WER", s))), "*", Recursive: true, NeedsAdmin: true, NeedsAppClosed: false, null, SelectedByDefault: false, "System and storage"));
+		list.Add(new CleanCategory("diag.crashdumps", "Application crash dumps", ".dmp files created when applications crash (user CrashDumps folder).", Safe(Combine(local2, "CrashDumps")), "*.dmp", Recursive: false, NeedsAdmin: false, NeedsAppClosed: false, null, SelectedByDefault: false, "System and storage", CleanRisk.Moderate, "These files are used to investigate application crashes. Once removed, past crashes cannot be analyzed."));
+		list.Add(new CleanCategory("diag.minidump", "Windows minidumps", ".dmp files from serious failures (blue screens) in Windows\\Minidump. Requires administrator.", Safe(Combine(env2.WindowsDir, "Minidump")), "*.dmp", Recursive: false, NeedsAdmin: true, NeedsAppClosed: false, null, SelectedByDefault: false, "System and storage", CleanRisk.Moderate, "These files are used to diagnose blue screens. Once removed, past failures cannot be analyzed."));
 	}
 
 	private static void AddAdvanced(List<CleanCategory> list, CleanEnvironment env)
 	{
-		list.Add(new CleanCategory("adv.prefetch", "Prefetch do Windows", "Arquivos .pf em Windows\\Prefetch. Somente .pf; nenhuma outra pasta ou arquivo é tocado. Requer administrador.", Safe(Combine(env.WindowsDir, "Prefetch")), "*.pf", Recursive: false, NeedsAdmin: true, NeedsAppClosed: false, null, SelectedByDefault: false, "Limpeza avançada", CleanRisk.Advanced, "O Prefetch faz parte dos mecanismos que o Windows usa para otimizar o carregamento de aplicativos. A limpeza rotineira normalmente NÃO é recomendada: os primeiros carregamentos depois da limpeza tendem a ficar mais lentos até o Windows refazer esses dados. Não há promessa de mais FPS nem de menos ping."));
+		list.Add(new CleanCategory("adv.prefetch", "Windows Prefetch", ".pf files in Windows\\Prefetch. Only .pf files. No other folder or file is touched. Requires administrator.", Safe(Combine(env.WindowsDir, "Prefetch")), "*.pf", Recursive: false, NeedsAdmin: true, NeedsAppClosed: false, null, SelectedByDefault: false, "Advanced cleaning", CleanRisk.Advanced, "Prefetch is part of how Windows speeds up application loading. Routine cleaning is usually NOT recommended: the first launches after cleaning tend to be slower until Windows rebuilds this data. It does not raise FPS or lower ping."));
 	}
 
 	private static void AddBrowser(List<CleanCategory> list, string key, string browser, string profile, List<string> roots)
@@ -191,7 +191,7 @@ public static class CleanCategoryCatalog
 		IReadOnlyList<string> readOnlyList = SafeMany(roots);
 		if (readOnlyList.Count != 0)
 		{
-			list.Add(new CleanCategory("browser." + key + "." + profile, browser + " — perfil " + profile, "Somente cache (não remove senhas, cookies, sessões, histórico, favoritos nem extensões).", readOnlyList, "*", Recursive: true, NeedsAdmin: false, NeedsAppClosed: true, "Feche o " + browser + " antes de limpar.", SelectedByDefault: false, "Navegadores"));
+			list.Add(new CleanCategory("browser." + key + "." + profile, browser + ", profile " + profile, "Cache only (does not remove passwords, cookies, sessions, history, bookmarks or extensions).", readOnlyList, "*", Recursive: true, NeedsAdmin: false, NeedsAppClosed: true, "Close " + browser + " before cleaning.", SelectedByDefault: false, "Browsers"));
 		}
 	}
 

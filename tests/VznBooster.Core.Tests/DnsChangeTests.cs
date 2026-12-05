@@ -124,11 +124,11 @@ public class DnsChangeServiceTests
         var plan = r.Svc.Plan(AdapterId, "quad9");
         Assert.Equal("Manual: 192.168.0.1", plan.CurrentDescription);
         Assert.Equal(new[] { "9.9.9.9", "149.112.112.112" }, plan.NewServers.ToArray());
-        Assert.Contains(plan.Warnings, w => w.Contains("filtra"));
+        Assert.Contains(plan.Warnings, w => w.Contains("filters"));
         Assert.Empty(r.Runner.Commands);
 
         var cf = r.Svc.Plan(AdapterId, "cloudflare");
-        Assert.DoesNotContain(cf.Warnings, w => w.Contains("filtra"));
+        Assert.DoesNotContain(cf.Warnings, w => w.Contains("filters"));
     }
 
     [Fact]
@@ -156,7 +156,7 @@ public class DnsChangeServiceTests
     {
         using var r = new Rig(Adapter(DnsConfigSource.Unknown), true);
         var plan = r.Svc.Plan(AdapterId, "cloudflare");
-        Assert.Contains(plan.Warnings, w => w.Contains("recusada"));
+        Assert.Contains(plan.Warnings, w => w.Contains("refused"));
         var o = await r.Svc.ApplyAsync(plan, true);
         Assert.False(o.Success);
         Assert.Empty(r.Runner.Commands);
@@ -169,10 +169,10 @@ public class DnsChangeServiceTests
         using var r = new Rig(Adapter(DnsConfigSource.Automatic), elevated: false);
         var o = await r.Svc.ApplyAsync(r.Svc.Plan(AdapterId, "cloudflare"), true);
         Assert.False(o.Success);
-        Assert.Contains("administrador", o.Message);
+        Assert.Contains("administrator", o.Message);
         Assert.Empty(r.Runner.Commands);
         var b = (await r.Backups.ListAsync()).Single();
-        Assert.StartsWith("Falhou", b.Status);
+        Assert.StartsWith("Failed", b.Status);
     }
 
     [Fact]
@@ -189,7 +189,7 @@ public class DnsChangeServiceTests
         Assert.Equal(o.BackupId, b.Id);
         Assert.Equal("Automatic", b.Before["source"]);
         Assert.Equal("1.1.1.1,1.0.0.1", b.After!["servers"]);
-        Assert.Equal("Aplicado e verificado", b.Status);
+        Assert.Equal("Applied and verified", b.Status);
     }
 
     [Fact]
@@ -200,7 +200,7 @@ public class DnsChangeServiceTests
         var o = await r.Svc.ApplyAsync(r.Svc.Plan(AdapterId, "cloudflare"), true);
         Assert.False(o.Success);
         Assert.Equal(DnsConfigSource.Automatic, r.State.Adapter.DnsSource);
-        Assert.Equal("Falhou; estado final não confirmado", (await r.Backups.ListAsync()).Single().Status);
+        Assert.Equal("Failed. Final state not confirmed", (await r.Backups.ListAsync()).Single().Status);
     }
 
     [Fact]
@@ -211,7 +211,7 @@ public class DnsChangeServiceTests
         var o = await r.Svc.ApplyAsync(r.Svc.Plan(AdapterId, "cloudflare"), true);
         Assert.True(o.Success);
         Assert.False(o.Verified);
-        Assert.Equal("Aplicado, verificação falhou", (await r.Backups.ListAsync()).Single().Status);
+        Assert.Equal("Applied, verification failed", (await r.Backups.ListAsync()).Single().Status);
     }
 
     [Fact]
@@ -224,7 +224,7 @@ public class DnsChangeServiceTests
         Assert.True(o.Verified);
         Assert.Equal(DnsConfigSource.Automatic, r.State.Adapter.DnsSource);
         Assert.Contains("-ResetServerAddresses", r.Runner.Commands[1]);
-        Assert.Equal("Restaurado e verificado", (await r.Backups.GetAsync(applied.BackupId!))!.Status);
+        Assert.Equal("Restored and verified", (await r.Backups.GetAsync(applied.BackupId!))!.Status);
     }
 
     [Fact]

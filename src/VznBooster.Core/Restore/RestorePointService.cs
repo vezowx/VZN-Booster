@@ -8,7 +8,7 @@ namespace VznBooster.Core.Restore;
 
 public sealed class RestorePointService
 {
-	private const string AdminMessage = "Criar pontos de restauração exige administrador. Reinicie o VZN Booster como administrador (Configurações → Permissões) e tente de novo.";
+	private const string AdminMessage = "Creating restore points requires administrator rights. Restart VZN Booster as administrator (Settings > Permissions) and try again.";
 
 	private readonly SystemOperationExecutor _executor;
 
@@ -21,7 +21,7 @@ public sealed class RestorePointService
 	{
 		if (!userConfirmed)
 		{
-			return new RestorePointOutcome(Success: false, "Confirmação explícita ausente; nada foi criado.");
+			return new RestorePointOutcome(Success: false, "Explicit confirmation missing. Nothing was created.");
 		}
 		var (before, text) = await CountAsync(ct).ConfigureAwait(continueOnCapturedContext: false);
 		if (text != null)
@@ -31,18 +31,18 @@ public sealed class RestorePointService
 		OperationLogEntry operationLogEntry = await _executor.ExecuteAsync("restorepoint.create", userConfirmed: true, null, ct).ConfigureAwait(continueOnCapturedContext: false);
 		if (operationLogEntry.Result == OperationResult.Refused)
 		{
-			return new RestorePointOutcome(Success: false, "Criar pontos de restauração exige administrador. Reinicie o VZN Booster como administrador (Configurações → Permissões) e tente de novo.");
+			return new RestorePointOutcome(Success: false, "Creating restore points requires administrator rights. Restart VZN Booster as administrator (Settings > Permissions) and try again.");
 		}
 		if (operationLogEntry.Result != 0)
 		{
-			return new RestorePointOutcome(Success: false, $"O Windows não criou o ponto de restauração ({operationLogEntry.Result}). {Short(operationLogEntry.StdErr)} " + "Verifique se a Proteção do Sistema está ativada para a unidade do Windows.".Trim());
+			return new RestorePointOutcome(Success: false, $"Windows did not create the restore point ({operationLogEntry.Result}). {Short(operationLogEntry.StdErr)} " + "Check that System Protection is turned on for the Windows drive.".Trim());
 		}
 		var (num, text2) = await CountAsync(ct).ConfigureAwait(continueOnCapturedContext: false);
 		if (text2 != null)
 		{
-			return new RestorePointOutcome(Success: false, "O comando foi concluído, mas não foi possível verificar se o ponto foi criado. " + text2);
+			return new RestorePointOutcome(Success: false, "The command finished, but the app could not verify that the restore point was created. " + text2);
 		}
-		return (num > before) ? new RestorePointOutcome(Success: true, "Ponto de restauração criado e verificado.") : new RestorePointOutcome(Success: false, "O comando foi concluído, mas nenhum novo ponto apareceu na lista. O Windows costuma limitar a criação a um ponto a cada 24 horas, ou a Proteção do Sistema pode estar desativada.");
+		return (num > before) ? new RestorePointOutcome(Success: true, "Restore point created and verified.") : new RestorePointOutcome(Success: false, "The command finished, but no new restore point appeared in the list. Windows usually allows one restore point every 24 hours, or System Protection may be turned off.");
 	}
 
 	private async Task<(int Count, string? Error)> CountAsync(CancellationToken ct)
@@ -50,11 +50,11 @@ public sealed class RestorePointService
 		OperationLogEntry operationLogEntry = await _executor.ExecuteAsync("restorepoint.count", userConfirmed: false, null, ct).ConfigureAwait(continueOnCapturedContext: false);
 		if (operationLogEntry.Result == OperationResult.Refused)
 		{
-			return (Count: 0, Error: "Criar pontos de restauração exige administrador. Reinicie o VZN Booster como administrador (Configurações → Permissões) e tente de novo.");
+			return (Count: 0, Error: "Creating restore points requires administrator rights. Restart VZN Booster as administrator (Settings > Permissions) and try again.");
 		}
 		if (operationLogEntry.Result != 0 || !int.TryParse((operationLogEntry.StdOut ?? string.Empty).Trim(), out var result))
 		{
-			return (Count: 0, Error: "Não foi possível consultar os pontos de restauração (PowerShell indisponível ou sem acesso); nada foi criado.");
+			return (Count: 0, Error: "Could not query restore points (PowerShell unavailable or access denied). Nothing was created.");
 		}
 		return (Count: result, Error: null);
 	}

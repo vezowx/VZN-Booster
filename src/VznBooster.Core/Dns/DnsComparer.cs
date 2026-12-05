@@ -19,7 +19,7 @@ public sealed class DnsComparer
 
 	public const double MinRelativeDiff = 0.2;
 
-	private const string Caveat = " Menor tempo de resolução de nomes não significa menor ping dentro de um jogo.";
+	private const string Caveat = " Faster name resolution does not mean lower ping inside a game.";
 
 	private readonly IDnsProbe _probe;
 
@@ -33,21 +33,21 @@ public sealed class DnsComparer
 		ArgumentNullException.ThrowIfNull(candidates, "candidates");
 		if (candidates.Count == 0 || candidates.Count > 8)
 		{
-			throw new ArgumentException($"Informe de 1 a {8} servidores.", "candidates");
+			throw new ArgumentException($"Enter 1 to {8} servers.", "candidates");
 		}
 		if (rounds < 1 || rounds > 5)
 		{
-			throw new ArgumentOutOfRangeException("rounds", "Use de 1 a 5 rodadas.");
+			throw new ArgumentOutOfRangeException("rounds", "Use 1 to 5 rounds.");
 		}
 		if (timeout < TimeSpan.FromMilliseconds(200.0) || timeout > TimeSpan.FromSeconds(10.0))
 		{
-			throw new ArgumentOutOfRangeException("timeout", "Timeout deve estar entre 200 ms e 10 s.");
+			throw new ArgumentOutOfRangeException("timeout", "Timeout must be between 200 ms and 10 s.");
 		}
 		foreach (DnsCandidate candidate2 in candidates)
 		{
 			if (!IPAddress.TryParse(candidate2.Server, out IPAddress address) || address.AddressFamily != AddressFamily.InterNetwork)
 			{
-				throw new ArgumentException("Servidor inválido para " + candidate2.Name + ": use um endereço IPv4.", "candidates");
+				throw new ArgumentException("Invalid server for " + candidate2.Name + ": use an IPv4 address.", "candidates");
 			}
 		}
 		DateTimeOffset started = DateTimeOffset.UtcNow;
@@ -95,7 +95,7 @@ public sealed class DnsComparer
 			select r).ToList();
 		if (list.Count < 2)
 		{
-			return (BestId: null, Verdict: "Dados insuficientes para comparar: menos de dois servidores responderam à maioria das consultas. Menor tempo de resolução de nomes não significa menor ping dentro de um jogo.");
+			return (BestId: null, Verdict: "Not enough data to compare: fewer than two servers answered most queries. Faster name resolution does not mean lower ping inside a game.");
 		}
 		DnsProviderResult dnsProviderResult = list[0];
 		DnsProviderResult dnsProviderResult2 = list[1];
@@ -103,8 +103,8 @@ public sealed class DnsComparer
 		double num2 = ((dnsProviderResult2.Stats.AvgMs.Value > 0.0) ? (num / dnsProviderResult2.Stats.AvgMs.Value) : 0.0);
 		if (num >= 3.0 && num2 >= 0.2)
 		{
-			return (BestId: dnsProviderResult.Candidate.Id, Verdict: $"{dnsProviderResult.Candidate.Name} respondeu mais rápido neste momento ({dnsProviderResult.Stats.AvgMs.Value:0.0} ms de média contra {dnsProviderResult2.Stats.AvgMs.Value:0.0} ms do segundo colocado)." + " Menor tempo de resolução de nomes não significa menor ping dentro de um jogo.");
+			return (BestId: dnsProviderResult.Candidate.Id, Verdict: $"{dnsProviderResult.Candidate.Name} answered fastest right now ({dnsProviderResult.Stats.AvgMs.Value:0.0} ms average versus {dnsProviderResult2.Stats.AvgMs.Value:0.0} ms for second place)." + " Faster name resolution does not mean lower ping inside a game.");
 		}
-		return (BestId: null, Verdict: "Sem diferença significativa entre os servidores testados (critério: pelo menos 3 ms e 20% sobre o segundo colocado). Menor tempo de resolução de nomes não significa menor ping dentro de um jogo.");
+		return (BestId: null, Verdict: "No significant difference between the tested servers (rule: at least 3 ms and 20% ahead of second place). Faster name resolution does not mean lower ping inside a game.");
 	}
 }

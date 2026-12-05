@@ -47,21 +47,21 @@ public sealed class CleanExecutor
 		ArgumentNullException.ThrowIfNull(categoryIds, "categoryIds");
 		if (categoryIds.Count == 0)
 		{
-			throw new ArgumentException("Selecione ao menos uma categoria.", "categoryIds");
+			throw new ArgumentException("Select at least one category.", "categoryIds");
 		}
 		IReadOnlyList<CleanCategory> source = CleanCategoryCatalog.Build(_env);
 		List<CleanCategory> selected = new List<CleanCategory>();
 		foreach (string id in categoryIds.Distinct())
 		{
-			selected.Add(source.FirstOrDefault((CleanCategory c) => c.Id == id) ?? throw new ArgumentException("Categoria desconhecida: " + id, "categoryIds"));
+			selected.Add(source.FirstOrDefault((CleanCategory c) => c.Id == id) ?? throw new ArgumentException("Unknown category: " + id, "categoryIds"));
 		}
 		if (!userConfirmed)
 		{
-			return new CleanReport(Executed: false, "Confirmação explícita ausente; nada foi apagado.", Array.Empty<CategoryCleanResult>(), null, Cancelled: false, TimeSpan.Zero);
+			return new CleanReport(Executed: false, "Explicit confirmation missing. Nothing was deleted.", Array.Empty<CategoryCleanResult>(), null, Cancelled: false, TimeSpan.Zero);
 		}
 		if (!(await _gate.WaitAsync(0).ConfigureAwait(continueOnCapturedContext: false)))
 		{
-			throw new InvalidOperationException("Já existe uma limpeza em andamento.");
+			throw new InvalidOperationException("A cleanup is already running.");
 		}
 		try
 		{
@@ -108,7 +108,7 @@ public sealed class CleanExecutor
 	{
 		if (cat.Risk == CleanRisk.Advanced && !acknowledged)
 		{
-			return new CategoryCleanResult(cat, CleanStatus.Refused, 0, 0L, 0, 0, "Categoria avançada: exige confirmação adicional explícita.");
+			return new CategoryCleanResult(cat, CleanStatus.Refused, 0, 0L, 0, 0, "Advanced category: requires an extra explicit confirmation.");
 		}
 		if (cat.IsRecycleBin)
 		{
@@ -116,11 +116,11 @@ public sealed class CleanExecutor
 		}
 		if (cat.Roots.Count == 0 || !cat.Roots.Any(Directory.Exists))
 		{
-			return new CategoryCleanResult(cat, CleanStatus.NotFound, 0, 0L, 0, 0, "Pasta não encontrada.");
+			return new CategoryCleanResult(cat, CleanStatus.NotFound, 0, 0L, 0, 0, "Folder not found.");
 		}
 		if (LockingProcessesOf(cat).FirstOrDefault(_isProcessRunning) != null)
 		{
-			return new CategoryCleanResult(cat, CleanStatus.AppRunning, 0, 0L, 0, 0, cat.AppHint ?? "Feche o aplicativo antes de limpar.");
+			return new CategoryCleanResult(cat, CleanStatus.AppRunning, 0, 0L, 0, 0, cat.AppHint ?? "Close the application before cleaning.");
 		}
 		CleanPathValidator validator = new CleanPathValidator(cat.Roots);
 		int num = 0;
@@ -160,14 +160,14 @@ public sealed class CleanExecutor
 		}
 		catch (OperationCanceledException)
 		{
-			return new CategoryCleanResult(cat, CleanStatus.Cancelled, num, num3, num2, dirsRemoved, "Cancelado pelo usuário.", list);
+			return new CategoryCleanResult(cat, CleanStatus.Cancelled, num, num3, num2, dirsRemoved, "Cancelled by the user.", list);
 		}
 		catch (Exception ex3) when (((ex3 is IOException || ex3 is UnauthorizedAccessException) ? 1 : 0) != 0)
 		{
-			return new CategoryCleanResult(cat, CleanStatus.Failed, num, num3, num2, dirsRemoved, "Erro inesperado: " + ex3.GetType().Name + ".", list);
+			return new CategoryCleanResult(cat, CleanStatus.Failed, num, num3, num2, dirsRemoved, "Unexpected error: " + ex3.GetType().Name + ".", list);
 		}
 		progress?.Report(new CleanProgress(cat.Name, num, num3));
-		return new CategoryCleanResult(cat, CleanStatus.Cleaned, num, num3, num2, dirsRemoved, (num2 > 0) ? $"{num2} item(ns) ignorado(s): em uso, somente leitura ou sem permissão." : "Concluído.", list);
+		return new CategoryCleanResult(cat, CleanStatus.Cleaned, num, num3, num2, dirsRemoved, (num2 > 0) ? $"{num2} item(s) skipped: in use, read-only or access denied." : "Done.", list);
 	}
 
 	private CategoryCleanResult CleanRecycleBin(CleanCategory cat)
@@ -175,11 +175,11 @@ public sealed class CleanExecutor
 		RecycleBinInfo recycleBinInfo = _recycleBin.Query();
 		if ((object)recycleBinInfo == null)
 		{
-			return new CategoryCleanResult(cat, CleanStatus.Failed, 0, 0L, 0, 0, "Não foi possível consultar a Lixeira.");
+			return new CategoryCleanResult(cat, CleanStatus.Failed, 0, 0L, 0, 0, "Could not query the Recycle Bin.");
 		}
 		if (recycleBinInfo.Items == 0L)
 		{
-			return new CategoryCleanResult(cat, CleanStatus.Cleaned, 0, 0L, 0, 0, "A Lixeira já estava vazia.");
+			return new CategoryCleanResult(cat, CleanStatus.Cleaned, 0, 0L, 0, 0, "The Recycle Bin was already empty.");
 		}
 		int num = _recycleBin.Empty();
 		RecycleBinInfo recycleBinInfo2 = _recycleBin.Query();
@@ -187,9 +187,9 @@ public sealed class CleanExecutor
 		long bytesDeleted = Math.Max(0L, recycleBinInfo.Bytes - (recycleBinInfo2?.Bytes ?? 0));
 		if (num != 0 && ((object)recycleBinInfo2 == null || recycleBinInfo2.Items != 0))
 		{
-			return new CategoryCleanResult(cat, CleanStatus.Failed, filesDeleted, bytesDeleted, 0, 0, $"A Lixeira não foi esvaziada por completo (código 0x{num:X8}).");
+			return new CategoryCleanResult(cat, CleanStatus.Failed, filesDeleted, bytesDeleted, 0, 0, $"The Recycle Bin was not fully emptied (code 0x{num:X8}).");
 		}
-		return new CategoryCleanResult(cat, CleanStatus.Cleaned, filesDeleted, bytesDeleted, 0, 0, "Lixeira esvaziada.");
+		return new CategoryCleanResult(cat, CleanStatus.Cleaned, filesDeleted, bytesDeleted, 0, 0, "Recycle Bin emptied.");
 	}
 
 	internal static IReadOnlyList<string> LockingProcessesOf(CleanCategory cat)
@@ -264,11 +264,11 @@ public sealed class CleanExecutor
 			break;
 		}
 		OperationResult result = operationResult;
-		string text = $"Status={r.Status}; removidos={r.FilesDeleted}; ignorados={r.FilesSkipped}; bytes={r.BytesDeleted}; pastasVazias={r.DirsRemoved}. {r.Message}";
+		string text = $"Status={r.Status}; removed={r.FilesDeleted}; skipped={r.FilesSkipped}; bytes={r.BytesDeleted}; emptyDirs={r.DirsRemoved}. {r.Message}";
 		IReadOnlyList<string> removedNames = r.RemovedNames;
 		if (removedNames != null && removedNames.Count > 0)
 		{
-			text += $" Itens removidos (até {50}, somente nomes): {string.Join("; ", r.RemovedNames)}";
+			text += $" Removed items (up to {50}, names only): {string.Join("; ", r.RemovedNames)}";
 		}
 		OperationLogEntry entry = new OperationLogEntry(Guid.NewGuid(), DateTimeOffset.UtcNow, "Cleaner", "cleaner." + r.Category.Id, null, Array.Empty<string>(), null, text, null, duration, result, RestartRequired: false, null, Redacted: false);
 		return _log.WriteAsync(entry, CancellationToken.None);

@@ -18,14 +18,14 @@
   </FrameworkElement.Resources>
   <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="32,28,32,24">
-      <TextBlock Text="Inicialização" Style="{StaticResource PageTitle}" />
-      <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,18" Text="Programas que iniciam com o Windows. Desativar não desinstala nem apaga nada e pode ser desfeito. O aplicativo não classifica programas como seguros ou maliciosos pelo nome." />
+      <TextBlock Text="Startup" Style="{StaticResource PageTitle}" />
+      <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,18" Text="Programs that start with Windows. Disabling does not uninstall or delete anything and can be undone. The app does not label programs as safe or malicious by name." />
       <Border Style="{StaticResource Card}">
         <StackPanel>
           <DockPanel>
-            <Button DockPanel.Dock="Right" Content="Atualizar" Style="{StaticResource SecondaryButton}" Margin="12,0,0,0" Command="{Binding RefreshCommand}" />
+            <Button DockPanel.Dock="Right" Content="Refresh" Style="{StaticResource SecondaryButton}" Margin="12,0,0,0" Command="{Binding RefreshCommand}" />
             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-              <TextBlock Text="Caminhos" Style="{StaticResource Muted}" VerticalAlignment="Center" />
+              <TextBlock Text="Paths" Style="{StaticResource Muted}" VerticalAlignment="Center" />
               <Button Style="{StaticResource IconButton}" Margin="4,0,0,0" Content="{Binding PathsField.Icon}" ToolTip="{Binding PathsField.ToolTipText}" Command="{Binding PathsField.ToggleCommand}" />
             </StackPanel>
             <TextBlock Style="{StaticResource Muted}" VerticalAlignment="Center" Text="{Binding Summary}" />
@@ -33,7 +33,7 @@
           <TextBlock TextWrapping="Wrap" Margin="0,12,0,0" Text="{Binding LastResult}" Visibility="{Binding HasLastResult, Converter={StaticResource BoolToVis}}" />
           <Expander IsExpanded="False" Margin="0,12,0,0" Foreground="{StaticResource TextBrush}">
             <HeaderedContentControl.Header>
-              <TextBlock Text="Programas na inicialização (expandir/recolher)" FontWeight="SemiBold" />
+              <TextBlock Text="Startup programs (expand or collapse)" FontWeight="SemiBold" />
             </HeaderedContentControl.Header>
             <ItemsControl ItemsSource="{Binding Rows}">
               <ItemsControl.ItemTemplate>
@@ -68,8 +68,8 @@
       </Border>
       <Border Style="{StaticResource Card}">
         <StackPanel>
-          <TextBlock Text="O que esta tela cobre" Style="{StaticResource SectionTitle}" />
-          <TextBlock Style="{StaticResource Muted}" Margin="0,8,0,0" Text="Entradas do registro (usuário atual e computador) e da pasta Inicializar do usuário. Entradas do computador são somente leitura (exigem administrador). Serviços e tarefas agendadas ainda não são listados. Itens que parecem de segurança exigem um reconhecimento adicional para serem desativados." />
+          <TextBlock Text="What this page covers" Style="{StaticResource SectionTitle}" />
+          <TextBlock Style="{StaticResource Muted}" Margin="0,8,0,0" Text="Registry entries (current user and computer) and the user's Startup folder. Computer entries are read-only (they require administrator rights). Services and scheduled tasks are not listed yet. Items that look security-related need an extra acknowledgment to be disabled." />
         </StackPanel>
       </Border>
     </StackPanel>

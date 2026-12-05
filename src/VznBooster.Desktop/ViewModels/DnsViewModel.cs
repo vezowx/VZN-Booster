@@ -25,15 +25,15 @@ public sealed class DnsViewModel : ObservableObject
 
 	private bool _comparing;
 
-	private string _planText = "Escolha um adaptador e um perfil e clique em \"Ver plano\". Nada é alterado até você confirmar.";
+	private string _planText = "Choose an adapter and a profile, then click \"Preview\". Nothing changes until you confirm.";
 
 	private string _verdict = string.Empty;
 
-	private string _lastBackupText = "Nenhum backup de DNS ativo.";
+	private string _lastBackupText = "No active DNS backup.";
 
 	private string? _activeBackupId;
 
-	private string _adaptersInfo = "Carregando adaptadores…";
+	private string _adaptersInfo = "Loading adapters…";
 
 	public ObservableCollection<DnsAdapterOption> Adapters { get; } = new ObservableCollection<DnsAdapterOption>();
 
@@ -193,9 +193,9 @@ public sealed class DnsViewModel : ObservableObject
 		{
 			string value = item.DnsSource switch
 			{
-				DnsConfigSource.Automatic => "DNS automático (DHCP)", 
+				DnsConfigSource.Automatic => "Automatic DNS (DHCP)", 
 				DnsConfigSource.Static => "DNS manual", 
-				_ => "modo de DNS indeterminado", 
+				_ => "DNS mode unknown", 
 			};
 			DnsAdapterOption dnsAdapterOption = new DnsAdapterOption(item, $"{item.Name} ({item.Type}) — {value}", SelectAdapter);
 			Adapters.Add(dnsAdapterOption);
@@ -208,10 +208,10 @@ public sealed class DnsViewModel : ObservableObject
 		{
 			Adapters[0].IsSelected = true;
 		}
-		AdaptersInfo = ((Adapters.Count == 0) ? "Nenhum adaptador ativo com IPv4 encontrado." : $"{Adapters.Count} adaptador(es) ativo(s).");
-		BackupRecord backupRecord = (await _services.Backups.ListAsync()).FirstOrDefault((BackupRecord r) => r.Operation == "dns.apply" && r.Status.StartsWith("Aplicado", StringComparison.Ordinal));
+		AdaptersInfo = ((Adapters.Count == 0) ? "No active adapter with IPv4 found." : $"{Adapters.Count} active adapter(s).");
+		BackupRecord backupRecord = (await _services.Backups.ListAsync()).FirstOrDefault((BackupRecord r) => r.Operation == "dns.apply" && r.Status.StartsWith("Applied", StringComparison.Ordinal));
 		_activeBackupId = backupRecord?.Id;
-		LastBackupText = (((object)backupRecord == null) ? "Nenhum backup de DNS ativo." : $"Backup de DNS ativo de {backupRecord.CreatedUtc.ToLocalTime():dd/MM/yyyy HH:mm} (adaptador {backupRecord.Before.GetValueOrDefault("adapterName") ?? "?"}).");
+		LastBackupText = (((object)backupRecord == null) ? "No active DNS backup." : $"Active DNS backup from {backupRecord.CreatedUtc.ToLocalTime():yyyy-MM-dd HH:mm} (adapter {backupRecord.Before.GetValueOrDefault("adapterName") ?? "?"}).");
 		CommandManager.InvalidateRequerySuggested();
 	}
 
@@ -220,7 +220,7 @@ public sealed class DnsViewModel : ObservableObject
 		plan = null;
 		if (SelectedAdapter == null || SelectedProfile == null)
 		{
-			PlanText = "Selecione um adaptador e um perfil de DNS.";
+			PlanText = "Select an adapter and a DNS profile.";
 			return false;
 		}
 		try
@@ -248,7 +248,7 @@ public sealed class DnsViewModel : ObservableObject
 	{
 		if (TryPlan(out DnsApplyPlan plan) && (object)plan != null)
 		{
-			PlanText = $"Adaptador: {plan.Adapter.Name}\nDNS atual: {CurrentShown(plan)}\nNovo DNS: {plan.Profile.Name} ({string.Join(", ", plan.NewServers)})\n\n" + string.Join("\n", plan.Warnings.Select((string w) => "• " + w));
+			PlanText = $"Adapter: {plan.Adapter.Name}\nCurrent DNS: {CurrentShown(plan)}\nNew DNS: {plan.Profile.Name} ({string.Join(", ", plan.NewServers)})\n\n" + string.Join("\n", plan.Warnings.Select((string w) => "• " + w));
 		}
 	}
 
@@ -261,27 +261,27 @@ public sealed class DnsViewModel : ObservableObject
 		ShowPlan();
 		if (!_services.Elevation.IsElevated)
 		{
-			_services.SetStatus("Alterar o DNS exige administrador. Reinicie o VZN Booster como administrador.");
+			_services.SetStatus("Changing the DNS requires administrator rights. Restart VZN Booster as administrator.");
 			return;
 		}
 		List<string> list = new List<string>
 		{
-			"Adaptador: " + plan.Adapter.Name + ". Somente o DNS IPv4 deste adaptador será alterado.",
-			"DNS atual: " + CurrentShown(plan),
-			$"Novo DNS: {plan.Profile.Name} — {plan.Profile.Variant} ({string.Join(", ", plan.NewServers)})."
+			"Adapter: " + plan.Adapter.Name + ". Only this adapter's IPv4 DNS changes.",
+			"Current DNS: " + CurrentShown(plan),
+			$"New DNS: {plan.Profile.Name}, {plan.Profile.Variant} ({string.Join(", ", plan.NewServers)})."
 		};
 		list.AddRange(plan.Warnings.Select((string w) => "• " + w));
-		list.Add("Antes de alterar, o DNS atual é salvo em backup; depois, a configuração é lida de novo para verificar a mudança e o resultado é registrado nos logs.");
-		list.Add("O aplicativo fará consultas DNS reais antes e depois da alteração para comparar a latência. Se essa medição auxiliar falhar, a aplicação e a verificação do DNS continuam normalmente.");
-		list.Add("Para desfazer: \"Restaurar DNS anterior\" ou a seção Restauração.");
+		list.Add("Before the change, the current DNS is saved as a backup. Afterwards the settings are read again to verify the change, and the result is saved in the logs.");
+		list.Add("The app runs real DNS queries before and after the change to compare latency. If this extra measurement fails, applying and verifying the DNS still continue normally.");
+		list.Add("To undo: \"Restore previous DNS\" or the Restore page.");
 		if (!plan.Profile.VerifiedAgainstOfficialSource)
 		{
-			list.Add("ATENÇÃO: os endereços deste perfil ainda NÃO foram conferidos pelo VZN Booster na documentação oficial do provedor (" + plan.Profile.DocumentationUrl + ").");
+			list.Add("NOTE: VZN Booster has NOT yet checked this profile's addresses against the provider's official documentation (" + plan.Profile.DocumentationUrl + ").");
 		}
-		ConfirmRequest arg = new ConfirmRequest("Aplicar DNS", "Aplicar o DNS \"" + plan.Profile.Name + "\"?", list, "Aplicar DNS", plan.Profile.VerifiedAgainstOfficialSource ? null : "Conferi os endereços na documentação oficial do provedor e quero aplicar.");
+		ConfirmRequest arg = new ConfirmRequest("Apply DNS", "Apply the DNS \"" + plan.Profile.Name + "\"?", list, "Apply DNS", plan.Profile.VerifiedAgainstOfficialSource ? null : "I checked the addresses in the provider's official documentation and want to apply them.");
 		if (!_services.Confirm(arg))
 		{
-			_services.SetStatus("Nada foi alterado.");
+			_services.SetStatus("Nothing was changed.");
 			return;
 		}
 		SetBusy(value: true);
@@ -292,7 +292,7 @@ public sealed class DnsViewModel : ObservableObject
 			DnsComparison after = null;
 			string beforeError = null;
 			string afterError = null;
-			_services.SetStatus("Medindo o DNS antes da alteração…");
+			_services.SetStatus("Measuring DNS before the change…");
 			try
 			{
 				before = await _comparer.RunAsync(candidates, 1, TimeSpan.FromSeconds(2.0));
@@ -301,11 +301,11 @@ public sealed class DnsViewModel : ObservableObject
 			{
 				beforeError = ex.GetType().Name;
 			}
-			_services.SetStatus("Aplicando DNS…");
+			_services.SetStatus("Applying DNS…");
 			DnsChangeOutcome outcome = await _services.Dns.ApplyAsync(plan, userConfirmed: true);
 			if (outcome.Success)
 			{
-				_services.SetStatus("DNS aplicado. Medindo novamente para a comparação…");
+				_services.SetStatus("DNS applied. Measuring again for the comparison…");
 				try
 				{
 					after = await _comparer.RunAsync(candidates, 1, TimeSpan.FromSeconds(2.0));
@@ -316,7 +316,7 @@ public sealed class DnsViewModel : ObservableObject
 				}
 			}
 			PlanText = FormatApplyResult(outcome.Message, before, after, beforeError, afterError);
-			_services.SetStatus((!outcome.Success) ? "O DNS não foi aplicado." : (((object)after != null) ? "DNS aplicado; comparação antes/depois concluída." : "DNS aplicado; a medição posterior ficou indisponível."));
+			_services.SetStatus((!outcome.Success) ? "The DNS was not applied." : (((object)after != null) ? "DNS applied. Before and after comparison complete." : "DNS applied. The follow-up measurement was unavailable."));
 			await RefreshAsync();
 		}
 		finally
@@ -331,37 +331,37 @@ public sealed class DnsViewModel : ObservableObject
 		string text = plan.Adapter.DnsServers.Concat(plan.Adapter.StaticDnsServers).FirstOrDefault((string s) => s.Contains('.') && !s.Contains(':'));
 		if (text != null)
 		{
-			list.Add(new DnsCandidate("current", "DNS anterior", text));
+			list.Add(new DnsCandidate("current", "Previous DNS", text));
 		}
 		string text2 = plan.NewServers.FirstOrDefault((string s) => s.Contains('.') && !s.Contains(':'));
 		if (text2 != null && text2 != text)
 		{
-			list.Add(new DnsCandidate("new", "Novo DNS — " + plan.Profile.Name, text2));
+			list.Add(new DnsCandidate("new", "New DNS: " + plan.Profile.Name, text2));
 		}
 		if (list.Count == 0 && text2 != null)
 		{
-			list.Add(new DnsCandidate("new", "Novo DNS — " + plan.Profile.Name, text2));
+			list.Add(new DnsCandidate("new", "New DNS: " + plan.Profile.Name, text2));
 		}
 		return list;
 	}
 
 	private static string FormatApplyResult(string outcome, DnsComparison? before, DnsComparison? after, string? beforeError, string? afterError)
 	{
-		List<string> list = new List<string> { outcome, "", "Comparação automática antes/depois (consultas DNS reais):" };
+		List<string> list = new List<string> { outcome, "", "Automatic before and after comparison (real DNS queries):" };
 		if ((object)before == null)
 		{
-			list.Add("• Medição anterior indisponível (" + (beforeError ?? "sem resultado") + "); a alteração não foi bloqueada por isso.");
+			list.Add("• Earlier measurement unavailable (" + (beforeError ?? "no result") + "). The change was not blocked because of this.");
 		}
 		if ((object)after == null)
 		{
-			list.Add("• Medição posterior indisponível (" + (afterError ?? "DNS não aplicado ou sem resultado") + ").");
+			list.Add("• Later measurement unavailable (" + (afterError ?? "DNS not applied or no result") + ").");
 		}
 		if ((object)before != null && (object)after != null)
 		{
 			foreach (DnsProviderResult later in after.Results)
 			{
 				DnsProviderResult dnsProviderResult = before.Results.FirstOrDefault((DnsProviderResult r) => r.Candidate.Id == later.Candidate.Id);
-				list.Add(((object)dnsProviderResult == null) ? $"• {later.Candidate.Name}: depois — {Detail(later)}." : $"• {later.Candidate.Name}: antes — {Detail(dnsProviderResult)}; depois — {Detail(later)}.");
+				list.Add(((object)dnsProviderResult == null) ? $"• {later.Candidate.Name}: after, {Detail(later)}." : $"• {later.Candidate.Name}: before, {Detail(dnsProviderResult)}. After, {Detail(later)}.");
 			}
 			DnsProviderResult dnsProviderResult2 = before.Results.FirstOrDefault((DnsProviderResult r) => r.Candidate.Id == "current");
 			DnsProviderResult dnsProviderResult3 = after.Results.FirstOrDefault((DnsProviderResult r) => r.Candidate.Id == "new");
@@ -371,18 +371,18 @@ public sealed class DnsViewModel : ObservableObject
 				double value3 = dnsProviderResult3.Stats.AvgMs.Value;
 				double num = value2 - value3;
 				double num2 = ((value2 > 0.0) ? (Math.Abs(num) / value2) : 0.0);
-				list.Add((!(Math.Abs(num) >= 3.0) || !(num2 >= 0.2)) ? "Sem diferença significativa entre o DNS anterior e o novo nesta medição (critério: pelo menos 3 ms e 20%)." : ((num > 0.0) ? $"Novo DNS respondeu {num:0.0} ms mais rápido que o anterior nesta medição." : $"Novo DNS respondeu {Math.Abs(num):0.0} ms mais devagar que o anterior nesta medição."));
+				list.Add((!(Math.Abs(num) >= 3.0) || !(num2 >= 0.2)) ? "No significant difference between the previous and the new DNS in this measurement (rule: at least 3 ms and 20%)." : ((num > 0.0) ? $"The new DNS answered {num:0.0} ms faster than the previous one in this measurement." : $"The new DNS answered {Math.Abs(num):0.0} ms slower than the previous one in this measurement."));
 			}
 			else
 			{
-				list.Add("Dados insuficientes para um veredito direto entre o DNS anterior e o novo.");
+				list.Add("Not enough data for a direct verdict between the previous and the new DNS.");
 			}
 		}
-		list.Add("Os resultados incluem cache e condições momentâneas da rede. Menor tempo de resolução DNS não significa menor ping em jogos.");
+		list.Add("Results include caching and momentary network conditions. Faster DNS resolution does not mean lower ping in games.");
 		return string.Join("\n", list);
 		static string Detail(DnsProviderResult result)
 		{
-			return $"média {Ms(result.Stats.AvgMs)}, {result.Stats.Received}/{result.Queries} respostas";
+			return $"average {Ms(result.Stats.AvgMs)}, {result.Stats.Received}/{result.Queries} replies";
 		}
 		static string Ms(double? value)
 		{
@@ -391,7 +391,7 @@ public sealed class DnsViewModel : ObservableObject
 				double valueOrDefault = value.GetValueOrDefault();
 				return $"{valueOrDefault:0.0} ms";
 			}
-			return "indisponível";
+			return "unavailable";
 		}
 		static bool Usable(DnsProviderResult? result)
 		{
@@ -412,10 +412,10 @@ public sealed class DnsViewModel : ObservableObject
 		}
 		if (!_services.Elevation.IsElevated)
 		{
-			_services.SetStatus("Restaurar o DNS exige administrador. Reinicie o VZN Booster como administrador.");
+			_services.SetStatus("Restoring the DNS requires administrator rights. Restart VZN Booster as administrator.");
 			return;
 		}
-		ConfirmRequest arg = new ConfirmRequest("Restaurar DNS", "Restaurar a configuração de DNS anterior?", new string[2] { "O modo anterior será restaurado: automático (DHCP) ou os servidores manuais que estavam configurados.", "O resultado será verificado e registrado nos logs." }, "Restaurar DNS");
+		ConfirmRequest arg = new ConfirmRequest("Restore DNS", "Restore the previous DNS settings?", new string[2] { "The previous mode is restored: automatic (DHCP) or the manual servers that were set.", "The result is verified and saved in the logs." }, "Restore DNS");
 		if (!_services.Confirm(arg))
 		{
 			return;
@@ -425,7 +425,7 @@ public sealed class DnsViewModel : ObservableObject
 		{
 			DnsChangeOutcome dnsChangeOutcome = await _services.Dns.RestoreAsync(activeBackupId, userConfirmed: true);
 			PlanText = dnsChangeOutcome.Message;
-			_services.SetStatus(dnsChangeOutcome.Success ? "DNS restaurado." : "O DNS não foi restaurado.");
+			_services.SetStatus(dnsChangeOutcome.Success ? "DNS restored." : "The DNS was not restored.");
 			await RefreshAsync();
 		}
 		finally
@@ -444,7 +444,7 @@ public sealed class DnsViewModel : ObservableObject
 		string current = SelectedAdapter?.Info.DnsServers.FirstOrDefault((string s) => s.Contains('.'));
 		if (current != null && list.All((DnsCandidate c) => c.Server != current))
 		{
-			list.Insert(0, new DnsCandidate("current", "DNS atual do adaptador", current));
+			list.Insert(0, new DnsCandidate("current", "Adapter's current DNS", current));
 		}
 		using (CancellationTokenSource cts = new CancellationTokenSource())
 		{
@@ -457,20 +457,20 @@ public sealed class DnsViewModel : ObservableObject
 			{
 				Progress<string> progress = new Progress<string>(delegate(string name)
 				{
-					_services.SetStatus("Testando DNS: " + name);
+					_services.SetStatus("Testing DNS: " + name);
 				});
 				DnsComparison dnsComparison = await _comparer.RunAsync(list, 3, TimeSpan.FromSeconds(2.0), progress, cts.Token);
 				foreach (DnsProviderResult item2 in dnsComparison.Results.OrderBy((DnsProviderResult r) => r.Stats.AvgMs.GetValueOrDefault(double.MaxValue)))
 				{
-					CompareResults.Add(new DnsResultRow(item2.Candidate.Name, $"média {Ms(item2.Stats.AvgMs)} • mín {Ms(item2.Stats.MinMs)} • máx {Ms(item2.Stats.MaxMs)} • jitter {Ms(item2.Stats.JitterMs)} • falhas {item2.Failures}/{item2.Queries}"));
+					CompareResults.Add(new DnsResultRow(item2.Candidate.Name, $"average {Ms(item2.Stats.AvgMs)} • min {Ms(item2.Stats.MinMs)} • max {Ms(item2.Stats.MaxMs)} • jitter {Ms(item2.Stats.JitterMs)} • failures {item2.Failures}/{item2.Queries}"));
 				}
-				Verdict = $"{((dnsComparison.Kind == MeasurementKind.Measured) ? "MEDIDO" : "INDISPONÍVEL")} em {dnsComparison.StartedUtc.ToLocalTime():HH:mm:ss} — {DnsComparer.Domains.Count * 3} consultas por servidor. {dnsComparison.Verdict}";
-				_services.SetStatus("Comparação concluída.");
+				Verdict = $"{((dnsComparison.Kind == MeasurementKind.Measured) ? "MEASURED" : "UNAVAILABLE")} at {dnsComparison.StartedUtc.ToLocalTime():HH:mm:ss}, {DnsComparer.Domains.Count * 3} queries per server. {dnsComparison.Verdict}";
+				_services.SetStatus("Comparison complete.");
 			}
 			catch (OperationCanceledException)
 			{
-				Verdict = "Comparação cancelada; nenhum resultado parcial é exibido.";
-				_services.SetStatus("Comparação cancelada.");
+				Verdict = "Comparison cancelled. No partial result is shown.";
+				_services.SetStatus("Comparison cancelled.");
 			}
 			finally
 			{

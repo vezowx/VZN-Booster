@@ -11,9 +11,9 @@ public static class UpdateFlows
 		UpdateCheckResult updateCheckResult = await services.Updates.CheckAsync();
 		return updateCheckResult.Status switch
 		{
-			UpdateCheckStatus.NotInstalled => Finish(services, silentWhenUpToDate, null, "Atualizações automáticas só funcionam na versão instalada pelo Setup. Nesta execução (desenvolvimento) elas ficam desativadas."), 
-			UpdateCheckStatus.Failed => Finish(services, silentWhenUpToDate, null, "Não foi possível verificar atualizações agora (" + updateCheckResult.ErrorMessage + "). O aplicativo tenta de novo na próxima abertura."), 
-			UpdateCheckStatus.UpToDate => Finish(services, silentWhenUpToDate, null, "Você já está na versão mais recente do VZN Booster."), 
+			UpdateCheckStatus.NotInstalled => Finish(services, silentWhenUpToDate, null, "Automatic updates only work in the copy installed by Setup. They are off in this run (development)."), 
+			UpdateCheckStatus.Failed => Finish(services, silentWhenUpToDate, null, "Could not check for updates right now (" + updateCheckResult.ErrorMessage + "). The app tries again next time it opens."), 
+			UpdateCheckStatus.UpToDate => Finish(services, silentWhenUpToDate, null, "You already have the latest version of VZN Booster."), 
 			UpdateCheckStatus.UpdateAvailable => await OfferDownloadAsync(services, updateCheckResult), 
 			_ => string.Empty, 
 		};
@@ -22,27 +22,27 @@ public static class UpdateFlows
 	private static async Task<string> OfferDownloadAsync(AppServices services, UpdateCheckResult result)
 	{
 		AppServices services2 = services;
-		string version = result.NewVersion ?? "nova";
-		ConfirmRequest arg = new ConfirmRequest("Atualização disponível", "A versão " + version + " do VZN Booster está disponível. Baixar e instalar agora?", new string[3] { "O download vem do GitHub Releases oficial do projeto e é verificado pelo Velopack antes de ser instalado.", "O aplicativo fecha e reabre já na versão nova. Configurações, logs e backups são preservados.", "Se preferir atualizar depois, a oferta aparece de novo na próxima abertura do aplicativo." }, "Baixar e instalar");
+		string version = result.NewVersion ?? "new";
+		ConfirmRequest arg = new ConfirmRequest("Update available", "Version " + version + " of VZN Booster is available. Download and install it now?", new string[3] { "The download comes from the project's official GitHub Releases and Velopack verifies it before installing.", "The app closes and reopens on the new version. Settings, logs and backups are kept.", "If you prefer to update later, the offer shows again next time the app opens." }, "Download and install");
 		if (!services2.Confirm(arg))
 		{
-			return Finish(services2, silent: false, null, "Atualização " + version + " adiada. Ela será oferecida de novo na próxima abertura.");
+			return Finish(services2, silent: false, null, "Update " + version + " postponed. It will be offered again next time the app opens.");
 		}
 		try
 		{
 			Action<int> progress = delegate(int p)
 			{
-				services2.SetStatus($"Baixando a versão {version}… {p}%");
+				services2.SetStatus($"Downloading version {version}… {p}%");
 			};
 			await services2.Updates.DownloadAsync(result.Info, progress);
 		}
 		catch (Exception ex)
 		{
-			return Finish(services2, silent: false, ex, "O download da atualização falhou (" + ex.Message + "). Nada foi alterado; tente de novo mais tarde.");
+			return Finish(services2, silent: false, ex, "The update download failed (" + ex.Message + "). Nothing was changed. Try again later.");
 		}
-		services2.SetStatus("Instalando a versão " + version + " e reiniciando…");
+		services2.SetStatus("Installing version " + version + " and restarting…");
 		services2.Updates.ApplyAndRestart(result.Info);
-		return "Instalando a atualização e reiniciando…";
+		return "Installing the update and restarting…";
 	}
 
 	private static string Finish(AppServices services, bool silent, Exception? error, string message)

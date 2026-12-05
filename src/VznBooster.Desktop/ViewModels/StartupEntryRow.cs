@@ -24,7 +24,7 @@ public sealed class StartupEntryRow : ObservableObject
 			string publisher = Entry.Publisher;
 			if (publisher == null || publisher.Length <= 0)
 			{
-				return "editor não identificado";
+				return "unknown publisher";
 			}
 			return publisher;
 		}
@@ -36,9 +36,9 @@ public sealed class StartupEntryRow : ObservableObject
 		{
 			if (!Entry.Enabled)
 			{
-				return "Desativada";
+				return "Disabled";
 			}
-			return "Ativada";
+			return "Enabled";
 		}
 	}
 
@@ -60,9 +60,9 @@ public sealed class StartupEntryRow : ObservableObject
 		{
 			if (!Entry.Enabled)
 			{
-				return "Ativar";
+				return "Enable";
 			}
-			return "Desativar";
+			return "Disable";
 		}
 	}
 

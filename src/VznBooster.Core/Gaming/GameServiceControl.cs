@@ -15,9 +15,9 @@ public sealed class GameServiceControl
 
 	public static IReadOnlyList<GameServiceDefinition> Catalog { get; } = new GameServiceDefinition[3]
 	{
-		new GameServiceDefinition("spooler", "Spooler", "Spooler de impressão", "Interrompe temporariamente a fila de impressão durante jogos.", "Impressoras não funcionarão até você iniciar o serviço novamente ou reiniciar o computador."),
-		new GameServiceDefinition("sysmain", "SysMain", "SysMain", "Interrompe a pré-carga adaptativa de aplicativos para testar engasgos em alguns computadores.", "A abertura de programas e arquivos pode ficar mais lenta. O benefício para jogos não é garantido."),
-		new GameServiceDefinition("search", "WSearch", "Windows Search", "Interrompe temporariamente a indexação de arquivos em segundo plano.", "Pesquisas podem ficar mais lentas ou incompletas até o serviço ser iniciado novamente.")
+		new GameServiceDefinition("spooler", "Spooler", "Print Spooler", "Temporarily stops the print queue while you play.", "Printers will not work until you start the service again or restart the computer."),
+		new GameServiceDefinition("sysmain", "SysMain", "SysMain", "Stops adaptive application preloading (SysMain) to test for stutter on some computers.", "Programs and files can open more slowly. The benefit for games is not guaranteed."),
+		new GameServiceDefinition("search", "WSearch", "Windows Search", "Temporarily stops background file indexing.", "Searches can be slower or incomplete until the service starts again.")
 	};
 
 
@@ -38,15 +38,15 @@ public sealed class GameServiceControl
 		switch (gameServiceState)
 		{
 		case GameServiceState.Stopped:
-			return new GameServiceActionResult(Success: true, service.DisplayName + " já está parado. Nenhuma alteração foi necessária.", gameServiceState);
+			return new GameServiceActionResult(Success: true, service.DisplayName + " is already stopped. No change was needed.", gameServiceState);
 		case GameServiceState.Unknown:
-			return new GameServiceActionResult(Success: false, "Não foi possível consultar " + service.DisplayName + ". Execute como administrador e tente novamente.", gameServiceState);
+			return new GameServiceActionResult(Success: false, "Could not query " + service.DisplayName + ". Run as administrator and try again.", gameServiceState);
 		default:
 		{
 			(int ExitCode, string Output) run = await RunScAsync(new string[2] { "stop", service.ServiceName }, ct);
 			GameServiceState state = await WaitForAsync(service.ServiceName, GameServiceState.Stopped, ct);
 			bool ok = run.ExitCode == 0 && state == GameServiceState.Stopped;
-			string message = (ok ? (service.DisplayName + " parado e verificado. A inicialização automática não foi alterada; use Iniciar para reverter agora.") : ("Não foi possível confirmar a parada de " + service.DisplayName + ". Verifique permissões de administrador e dependências do serviço."));
+			string message = (ok ? (service.DisplayName + " stopped and verified. The startup type was not changed. Use Start to undo it now.") : ("Could not confirm that this service stopped: " + service.DisplayName + ". Check administrator rights and service dependencies."));
 			await LogAsync(service, "stop", ok, message);
 			return new GameServiceActionResult(ok, message, state);
 		}
@@ -59,12 +59,12 @@ public sealed class GameServiceControl
 		GameServiceState gameServiceState = await QueryStateAsync(service.ServiceName, ct);
 		if (gameServiceState == GameServiceState.Running)
 		{
-			return new GameServiceActionResult(Success: true, service.DisplayName + " já está em execução. Nenhuma alteração foi necessária.", gameServiceState);
+			return new GameServiceActionResult(Success: true, service.DisplayName + " is already running. No change was needed.", gameServiceState);
 		}
 		(int ExitCode, string Output) run = await RunScAsync(new string[2] { "start", service.ServiceName }, ct);
 		GameServiceState state = await WaitForAsync(service.ServiceName, GameServiceState.Running, ct);
 		bool ok = run.ExitCode == 0 && state == GameServiceState.Running;
-		string message = (ok ? (service.DisplayName + " iniciado e verificado. O estado anterior foi restaurado.") : ("Não foi possível confirmar a inicialização de " + service.DisplayName + ". Verifique permissões e dependências."));
+		string message = (ok ? (service.DisplayName + " started and verified. The previous state was restored.") : ("Could not confirm that this service started: " + service.DisplayName + ". Check permissions and dependencies."));
 		await LogAsync(service, "start", ok, message);
 		return new GameServiceActionResult(ok, message, state);
 	}
@@ -72,7 +72,7 @@ public sealed class GameServiceControl
 	private static GameServiceDefinition Find(string id)
 	{
 		string id2 = id;
-		return Catalog.FirstOrDefault((GameServiceDefinition s) => s.Id == id2) ?? throw new ArgumentException("Serviço não permitido pelo catálogo.", "id");
+		return Catalog.FirstOrDefault((GameServiceDefinition s) => s.Id == id2) ?? throw new ArgumentException("Service not allowed by the catalog.", "id");
 	}
 
 	private static async Task<GameServiceState> QueryStateAsync(string serviceName, CancellationToken ct)

@@ -20,13 +20,13 @@ public sealed class CleanPathValidator
 			string pathRoot = Path.GetPathRoot(text);
 			if (pathRoot != null && Path.TrimEndingDirectorySeparator(pathRoot) == text)
 			{
-				throw new ArgumentException("A raiz de unidade não pode ser autorizada: " + r, "allowedRoots");
+				throw new ArgumentException("A drive root cannot be authorized: " + r, "allowedRoots");
 			}
 			return text;
 		}).ToArray();
 		if (_roots.Length == 0)
 		{
-			throw new ArgumentException("Nenhuma raiz autorizada.", "allowedRoots");
+			throw new ArgumentException("No authorized root.", "allowedRoots");
 		}
 	}
 
@@ -35,7 +35,7 @@ public sealed class CleanPathValidator
 		reason = string.Empty;
 		if (string.IsNullOrWhiteSpace(path) || path.Contains('\0'))
 		{
-			reason = "Caminho vazio ou inválido.";
+			reason = "Empty or invalid path.";
 			return false;
 		}
 		string text;
@@ -45,7 +45,7 @@ public sealed class CleanPathValidator
 		}
 		catch (Exception ex) when (((ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException) ? 1 : 0) != 0)
 		{
-			reason = "Caminho não pôde ser normalizado.";
+			reason = "The path could not be normalized.";
 			return false;
 		}
 		string[] roots = _roots;
@@ -53,7 +53,7 @@ public sealed class CleanPathValidator
 		{
 			if (string.Equals(text, text2, Cmp))
 			{
-				reason = "A própria pasta raiz não pode ser excluída.";
+				reason = "The root folder itself cannot be deleted.";
 				return false;
 			}
 			ReadOnlySpan<char> readOnlySpan = text2;
@@ -63,7 +63,7 @@ public sealed class CleanPathValidator
 				return true;
 			}
 		}
-		reason = "Caminho fora das pastas autorizadas.";
+		reason = "Path is outside the authorized folders.";
 		return false;
 	}
 }

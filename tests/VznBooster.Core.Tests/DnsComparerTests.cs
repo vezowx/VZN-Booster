@@ -86,7 +86,7 @@ public class DnsComparerTests
         Assert.Equal(MeasurementKind.Measured, cmp.Kind);
         Assert.Equal(2 * DnsComparer.Domains.Count * 2, probe.Calls);
         Assert.All(cmp.Results, r => Assert.Equal(2 * DnsComparer.Domains.Count, r.Queries));
-        Assert.Contains("jogo", cmp.Verdict);
+        Assert.Contains("game", cmp.Verdict);
     }
 
     [Fact]
@@ -95,7 +95,7 @@ public class DnsComparerTests
         var probe = new FakeProbe(s => s == "1.1.1.1" ? Ok(20) : Ok(21));
         var cmp = await new DnsComparer(probe).RunAsync(new[] { C("a", "1.1.1.1"), C("b", "8.8.8.8") }, 1, Timeout);
         Assert.Null(cmp.BestId);
-        Assert.Contains("Sem diferença significativa", cmp.Verdict);
+        Assert.Contains("No significant difference", cmp.Verdict);
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public class DnsComparerTests
     {
         var (best, verdict) = DnsComparer.Judge(new[] { R("a", 10, null, null, null), R("b", 50, 50, 50, 50) });
         Assert.Null(best);
-        Assert.Contains("Dados insuficientes", verdict);
+        Assert.Contains("Not enough data", verdict);
     }
 
     [Fact]

@@ -12,7 +12,7 @@ public sealed class DnsProfileOption : ObservableObject
 
 	public DnsProfile Profile { get; }
 
-	public string Label => Profile.Name + " — " + Profile.Variant;
+	public string Label => Profile.Name + ": " + Profile.Variant;
 
 	public bool IsSelected
 	{

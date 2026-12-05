@@ -13,7 +13,7 @@ namespace VznBooster.Desktop.ViewModels;
 
 public sealed class TweakerViewModel : PageViewModel
 {
-	private const string HighRiskAck = "Entendo os efeitos e riscos descritos acima, incluindo os de alto risco, e quero aplicar estes ajustes.";
+	private const string HighRiskAck = "I understand the effects and risks described above, including the high-risk ones, and want to apply these tweaks.";
 
 	private readonly GameServiceControl _gameServices;
 
@@ -21,11 +21,11 @@ public sealed class TweakerViewModel : PageViewModel
 
 	private string _lastResult = string.Empty;
 
-	private string _profileInfo = "Escolha um perfil para marcar ajustes sugeridos. Nada é aplicado até você confirmar.";
+	private string _profileInfo = "Choose a profile to select suggested tweaks. Nothing is applied until you confirm.";
 
-	private string _hardwareSummary = "Detectando hardware para recomendações…";
+	private string _hardwareSummary = "Detecting hardware for recommendations…";
 
-	private TweakProfile _recommended = new TweakProfile("recommended", "Recomendado para este PC", "As sugestões serão calculadas a partir da RAM, CPU e GPU detectadas.", Array.Empty<string>());
+	private TweakProfile _recommended = new TweakProfile("recommended", "Recommended for this PC", "Suggestions are based on the detected RAM, CPU and GPU.", Array.Empty<string>());
 
 	public ObservableCollection<TweakGroupViewModel> Groups { get; } = new ObservableCollection<TweakGroupViewModel>();
 
@@ -120,7 +120,7 @@ public sealed class TweakerViewModel : PageViewModel
 		}
 		OpenPerformanceCommand = new RelayCommand(delegate
 		{
-			tweakerViewModel.Services.Navigate("Desempenho");
+			tweakerViewModel.Services.Navigate("Performance");
 		});
 		OpenNetworkCommand = new RelayCommand(delegate
 		{
@@ -128,7 +128,7 @@ public sealed class TweakerViewModel : PageViewModel
 		});
 		OpenStartupCommand = new RelayCommand(delegate
 		{
-			tweakerViewModel.Services.Navigate("Inicialização");
+			tweakerViewModel.Services.Navigate("Startup");
 		});
 		List<TweakCardViewModel> source = TweakCatalog.All.Select((TweakDefinition t) => new TweakCardViewModel(t, tweakerViewModel, services2.ReportError)).ToList();
 		foreach (string category in TweakCatalog.CategoryOrder)
@@ -186,7 +186,7 @@ public sealed class TweakerViewModel : PageViewModel
 		}
 		else
 		{
-			HardwareSummary = "Detecção de hardware indisponível; o perfil recomendado não aplicará sugestões específicas.";
+			HardwareSummary = "Hardware detection unavailable. The recommended profile will not apply hardware-specific suggestions.";
 		}
 		for (int i = 0; i < cards.Count; i++)
 		{
@@ -207,7 +207,7 @@ public sealed class TweakerViewModel : PageViewModel
 			TweakCardViewModel tweakCardViewModel = AllCards.First((TweakCardViewModel c) => c.Id == id);
 			return tweakCardViewModel != null && !tweakCardViewModel.CanApply;
 		});
-		ProfileInfo = profile.Description + ((num > 0) ? $" {num} ajuste(s) deste perfil já estão aplicados ou não estão disponíveis neste Windows e não foram marcados." : string.Empty) + " Você pode desmarcar ajustes individualmente.";
+		ProfileInfo = profile.Description + ((num > 0) ? $" {num} tweak(s) in this profile are already applied or not available on this Windows, so they were not selected." : string.Empty) + " You can clear tweaks one by one.";
 	}
 
 	public async Task ApplyOneAsync(TweakCardViewModel card)
@@ -220,7 +220,7 @@ public sealed class TweakerViewModel : PageViewModel
 		List<TweakCardViewModel> list = AllCards.Where((TweakCardViewModel c) => c.IsSelected && c.CanApply).ToList();
 		if (list.Count == 0)
 		{
-			LastResult = "Nenhum ajuste aplicável está selecionado.";
+			LastResult = "No applicable tweak is selected.";
 		}
 		else
 		{
@@ -233,7 +233,7 @@ public sealed class TweakerViewModel : PageViewModel
 		bool hasHigh = chosen.Any((TweakCardViewModel c) => c.Definition.Risk == TweakRisk.High);
 		if (!base.Services.Confirm(BuildConfirmation(chosen, hasHigh)))
 		{
-			base.Services.SetStatus("Nada foi alterado.");
+			base.Services.SetStatus("Nothing was changed.");
 			return;
 		}
 		IsBusy = true;
@@ -242,18 +242,18 @@ public sealed class TweakerViewModel : PageViewModel
 			List<string> lines = new List<string>();
 			foreach (TweakCardViewModel card in chosen)
 			{
-				base.Services.SetStatus("Aplicando: " + card.Name + "…");
+				base.Services.SetStatus("Applying: " + card.Name + "…");
 				TweakOutcome tweakOutcome = await base.Services.Tweaks.ApplyAsync(card.Id, userConfirmed: true);
 				lines.Add(card.Name + ": " + tweakOutcome.Message);
 				TweakResultKind kind = tweakOutcome.Kind;
 				if ((kind == TweakResultKind.Refused || kind == TweakResultKind.Failed) ? true : false)
 				{
-					lines.Add("Os ajustes seguintes não foram aplicados porque este falhou.");
+					lines.Add("The remaining tweaks were not applied because this one failed.");
 					break;
 				}
 			}
 			LastResult = string.Join("\n", lines);
-			base.Services.SetStatus("Operação concluída. Veja o resultado e os logs.");
+			base.Services.SetStatus("Operation complete. See the result and the logs.");
 			await RefreshAsync();
 		}
 		finally
@@ -268,31 +268,31 @@ public sealed class TweakerViewModel : PageViewModel
 		foreach (TweakCardViewModel item in chosen)
 		{
 			list.Add($"• {item.Name} [{item.RiskText}]");
-			list.Add("   O que muda: " + item.Technical);
-			list.Add("   Por que: " + item.Goal);
-			list.Add("   Benefício (" + item.BenefitText + "): " + item.ExpectedBenefit);
-			list.Add("   Possíveis problemas: " + item.SideEffects);
+			list.Add("   What changes: " + item.Technical);
+			list.Add("   Why: " + item.Goal);
+			list.Add("   Benefit (" + item.BenefitText + "): " + item.ExpectedBenefit);
+			list.Add("   Possible drawbacks: " + item.SideEffects);
 			list.Add("   " + item.RestartText + "  " + item.AdminText);
 		}
-		list.Add("Antes de alterar, o estado atual é salvo em backup. Depois, o valor é lido de novo para verificar a mudança, e o resultado é registrado nos logs.");
-		list.Add("Para desfazer, desligue o switch do ajuste ou use a seção Restauração. A reversão é completa para estes valores.");
-		return new ConfirmRequest("Confirmar ajustes", (chosen.Count == 1) ? ("Aplicar \"" + chosen[0].Name + "\"?") : $"Aplicar {chosen.Count} ajustes?", list, "Aplicar", hasHigh ? "Entendo os efeitos e riscos descritos acima, incluindo os de alto risco, e quero aplicar estes ajustes." : null);
+		list.Add("Before the change, the current state is saved as a backup. Afterwards the value is read again to verify the change, and the result is saved in the logs.");
+		list.Add("To undo, turn off the tweak's switch or use the Restore page. The undo is complete for these values.");
+		return new ConfirmRequest("Confirm tweaks", (chosen.Count == 1) ? ("Apply \"" + chosen[0].Name + "\"?") : $"Apply {chosen.Count} tweaks?", list, "Apply", hasHigh ? "I understand the effects and risks described above, including the high-risk ones, and want to apply these tweaks." : null);
 	}
 
 	public async Task ChangeServiceAsync(GameServiceCardViewModel card, bool start)
 	{
 		if (!base.Services.Elevation.IsElevated)
 		{
-			LastResult = "O controle de serviços exige executar o VZN Booster como administrador. Nada foi alterado.";
+			LastResult = "Service control requires running VZN Booster as administrator. Nothing was changed.";
 			return;
 		}
-		string text = (start ? "Iniciar" : "Parar");
-		if (!base.Services.Confirm(new ConfirmRequest(text + " serviço", text + " " + card.Name + "?", new string[4]
+		string text = (start ? "Start" : "Stop");
+		if (!base.Services.Confirm(new ConfirmRequest(text + " service", text + " " + card.Name + "?", new string[4]
 		{
 			card.Description,
-			start ? "Iniciar o serviço reverte a parada feita para jogos." : card.SideEffect,
-			"O tipo de inicialização não é alterado: o Windows volta à configuração original após reiniciar. Nenhum serviço de segurança ou essencial está no catálogo.",
-			"A operação e o estado verificado serão registrados nos logs."
+			start ? "Starting the service undoes the stop made for gaming." : card.SideEffect,
+			"The startup type is not changed: Windows returns to its original setting after a restart. No security or essential service is in the catalog.",
+			"The operation and the verified state are saved in the logs."
 		}, text)))
 		{
 			return;
@@ -325,11 +325,11 @@ public sealed class TweakerViewModel : PageViewModel
 			TweakOutcome tweakOutcome = await TweakFlows.RestoreWithPromptsAsync(base.Services, activeBackupId, card.Name);
 			if ((object)tweakOutcome == null)
 			{
-				base.Services.SetStatus("Restauração cancelada. Nada foi alterado.");
+				base.Services.SetStatus("Restore cancelled. Nothing was changed.");
 				return;
 			}
 			LastResult = card.Name + ": " + tweakOutcome.Message;
-			base.Services.SetStatus("Restauração concluída. Veja o resultado e os logs.");
+			base.Services.SetStatus("Restore complete. See the result and the logs.");
 			await RefreshAsync();
 		}
 		finally

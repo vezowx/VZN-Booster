@@ -27,7 +27,7 @@ public sealed class SystemOperationExecutor
 	{
 		if (!OperationCatalog.TryGet(operationId, out AllowedOperation op))
 		{
-			throw new ArgumentException("Operação não permitida: " + operationId, "operationId");
+			throw new ArgumentException("Operation not allowed: " + operationId, "operationId");
 		}
 		return ExecuteCoreAsync(op, userConfirmed, backupId, ct);
 	}
@@ -44,26 +44,26 @@ public sealed class SystemOperationExecutor
 		DateTimeOffset start = DateTimeOffset.UtcNow;
 		if (op.Risk != 0 && !userConfirmed)
 		{
-			return await FinishAsync(Build(op, start, sw.Elapsed, OperationResult.Refused, null, null, "Confirmação explícita do usuário ausente.", backupId)).ConfigureAwait(continueOnCapturedContext: false);
+			return await FinishAsync(Build(op, start, sw.Elapsed, OperationResult.Refused, null, null, "Explicit user confirmation missing.", backupId)).ConfigureAwait(continueOnCapturedContext: false);
 		}
 		if (op.RequiresAdmin && !_isElevated())
 		{
-			return await FinishAsync(Build(op, start, sw.Elapsed, OperationResult.Refused, null, null, "Requer privilégios de administrador; o aplicativo não está elevado.", backupId)).ConfigureAwait(continueOnCapturedContext: false);
+			return await FinishAsync(Build(op, start, sw.Elapsed, OperationResult.Refused, null, null, "Requires administrator rights. The app is not running elevated.", backupId)).ConfigureAwait(continueOnCapturedContext: false);
 		}
 		try
 		{
 			CommandResult commandResult = await _runner.RunAsync(op.FileName, op.Arguments, op.Timeout, ct).ConfigureAwait(continueOnCapturedContext: false);
 			bool flag = commandResult.ExitCode == 0 && !commandResult.TimedOut;
-			string stderr = (commandResult.TimedOut ? (commandResult.StdErr + " [tempo limite excedido]").Trim() : commandResult.StdErr);
+			string stderr = (commandResult.TimedOut ? (commandResult.StdErr + " [timed out]").Trim() : commandResult.StdErr);
 			return await FinishAsync(Build(op, start, commandResult.Duration, (!flag) ? OperationResult.Failed : OperationResult.Success, commandResult.ExitCode, commandResult.StdOut, stderr, backupId)).ConfigureAwait(continueOnCapturedContext: false);
 		}
 		catch (OperationCanceledException)
 		{
-			return await FinishAsync(Build(op, start, sw.Elapsed, OperationResult.Cancelled, null, null, "Operação cancelada.", backupId)).ConfigureAwait(continueOnCapturedContext: false);
+			return await FinishAsync(Build(op, start, sw.Elapsed, OperationResult.Cancelled, null, null, "Operation cancelled.", backupId)).ConfigureAwait(continueOnCapturedContext: false);
 		}
 		catch (Exception ex2) when (((ex2 is Win32Exception || ex2 is InvalidOperationException || ex2 is IOException) ? 1 : 0) != 0)
 		{
-			return await FinishAsync(Build(op, start, sw.Elapsed, OperationResult.Failed, null, null, "Falha ao iniciar o processo: " + ex2.Message, backupId)).ConfigureAwait(continueOnCapturedContext: false);
+			return await FinishAsync(Build(op, start, sw.Elapsed, OperationResult.Failed, null, null, "Could not start the process: " + ex2.Message, backupId)).ConfigureAwait(continueOnCapturedContext: false);
 		}
 	}
 

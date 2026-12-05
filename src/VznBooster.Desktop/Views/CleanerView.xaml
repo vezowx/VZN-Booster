@@ -22,22 +22,22 @@
   <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="32,28,32,24">
       <TextBlock Text="Cleaner" Style="{StaticResource PageTitle}" />
-      <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,20" Text="Fluxo: Analisar → revisar → selecionar categorias → confirmar → limpar. Nada é apagado sem sua confirmação, e a exclusão não é reversível." />
+      <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,20" Text="Flow: Scan → review → select categories → confirm → clean. Nothing is deleted without your confirmation, and deleting cannot be undone." />
       <Border Style="{StaticResource Card}" Visibility="{Binding ShowAdminNotice, Converter={StaticResource BoolToVis}}">
         <StackPanel>
-          <TextBlock Text="Executando sem administrador" Style="{StaticResource SectionTitle}" Foreground="{StaticResource WarnBrush}" />
-          <TextBlock Style="{StaticResource Muted}" Margin="0,6,0,0" Text="Categorias marcadas como &quot;pode exigir administrador&quot; (Windows\Temp, Prefetch, minidumps, relatórios do sistema, Otimização de Entrega) terão itens protegidos ignorados. O restante funciona normalmente." />
-          <Button Content="Reiniciar como administrador" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,12,0,0" Command="{Binding RestartAsAdminCommand}" />
+          <TextBlock Text="Running without administrator rights" Style="{StaticResource SectionTitle}" Foreground="{StaticResource WarnBrush}" />
+          <TextBlock Style="{StaticResource Muted}" Margin="0,6,0,0" Text="Categories marked &quot;may require administrator&quot; (Windows\Temp, Prefetch, minidumps, system reports, Delivery Optimization) skip protected items. Everything else works normally." />
+          <Button Content="Restart as administrator" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,12,0,0" Command="{Binding RestartAsAdminCommand}" />
         </StackPanel>
       </Border>
       <Border Style="{StaticResource Card}">
         <StackPanel>
           <WrapPanel>
-            <Button Content="Analisar" Style="{StaticResource PrimaryButton}" Margin="0,0,8,8" Command="{Binding ScanCommand}" />
-            <Button Content="Limpar selecionadas" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" Command="{Binding CleanCommand}" />
-            <Button Content="Cancelar" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" Command="{Binding CancelCommand}" />
-            <Button Content="Selecionar tudo" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" Command="{Binding SelectAllCommand}" />
-            <Button Content="Desmarcar tudo" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" Command="{Binding DeselectAllCommand}" />
+            <Button Content="Scan" Style="{StaticResource PrimaryButton}" Margin="0,0,8,8" Command="{Binding ScanCommand}" />
+            <Button Content="Clean selected" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" Command="{Binding CleanCommand}" />
+            <Button Content="Cancel" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" Command="{Binding CancelCommand}" />
+            <Button Content="Select all" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" Command="{Binding SelectAllCommand}" />
+            <Button Content="Clear all" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" Command="{Binding DeselectAllCommand}" />
           </WrapPanel>
           <ProgressBar IsIndeterminate="True" Margin="0,14,0,0" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}" />
           <TextBlock Style="{StaticResource Muted}" Margin="0,14,0,0" Text="{Binding Summary}" />
@@ -83,7 +83,7 @@
       </ItemsControl>
       <Border Style="{StaticResource Card}" Visibility="{Binding HasResults, Converter={StaticResource BoolToVis}}">
         <StackPanel>
-          <TextBlock Text="Resultado da limpeza" Style="{StaticResource SectionTitle}" />
+          <TextBlock Text="Cleanup result" Style="{StaticResource SectionTitle}" />
           <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" Text="{Binding ResultSummary}" />
           <ItemsControl ItemsSource="{Binding Results}">
             <ItemsControl.ItemTemplate>
@@ -103,8 +103,8 @@
       </Border>
       <Border Style="{StaticResource Card}">
         <StackPanel>
-          <TextBlock Text="O que o Cleaner nunca toca" Style="{StaticResource SectionTitle}" />
-          <TextBlock Style="{StaticResource Muted}" Margin="0,8,0,0" Text="Logs de eventos e de segurança, pontos de restauração, backups, arquivo de paginação, arquivos pessoais, e dados de navegadores como senhas, cookies, sessões, histórico, favoritos e extensões. O cache de download do Windows Update não é incluído porque exigiria parar serviços." />
+          <TextBlock Text="What the Cleaner never touches" Style="{StaticResource SectionTitle}" />
+          <TextBlock Style="{StaticResource Muted}" Margin="0,8,0,0" Text="Event and security logs, restore points, backups, the page file, personal files, and browser data such as passwords, cookies, sessions, history, bookmarks and extensions. The Windows Update download cache is not included because it would require stopping services." />
         </StackPanel>
       </Border>
     </StackPanel>

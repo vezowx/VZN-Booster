@@ -45,9 +45,9 @@ public sealed class GameServiceCardViewModel : ObservableObject
 	{
 		StateText = state switch
 		{
-			GameServiceState.Running => "Em execução", 
-			GameServiceState.Stopped => "Parado", 
-			_ => "Estado indisponível", 
+			GameServiceState.Running => "Running", 
+			GameServiceState.Stopped => "Stopped", 
+			_ => "State unavailable", 
 		};
 	}
 }

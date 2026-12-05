@@ -28,7 +28,7 @@ public sealed class ConnectivityViewModel : ObservableObject
 
 	private bool _busy;
 
-	private string _summary = "Clique em \"Diagnosticar minha rede\". Nada é alterado nesta etapa.";
+	private string _summary = "Click \"Diagnose my network\". Nothing changes at this step.";
 
 	private string _fixResult = string.Empty;
 
@@ -124,17 +124,17 @@ public sealed class ConnectivityViewModel : ObservableObject
 		OperationCatalog.TryGet(id2, out AllowedOperation op);
 		string name = id2 switch
 		{
-			"net.dns-flush" => "Limpar cache DNS", 
-			"net.dhcp-renew" => "Renovar concessão DHCP", 
-			"net.winsock-reset" => "Redefinir Winsock", 
-			"net.ip-reset" => "Redefinir parâmetros TCP/IP", 
+			"net.dns-flush" => "Flush DNS cache", 
+			"net.dhcp-renew" => "Renew DHCP lease", 
+			"net.winsock-reset" => "Reset Winsock", 
+			"net.ip-reset" => "Reset TCP/IP settings", 
 			_ => id2, 
 		};
 		string riskText = op?.Risk switch
 		{
-			RiskLevel.HighImpact => "Alto impacto", 
-			RiskLevel.ReversibleChange => "Alteração reversível", 
-			_ => "Baixo impacto", 
+			RiskLevel.HighImpact => "High impact", 
+			RiskLevel.ReversibleChange => "Reversible change", 
+			_ => "Low impact", 
 		};
 		AsyncRelayCommand command = new AsyncRelayCommand(() => ApplyFixAsync(id2, name), _services.ReportError, () => !_busy);
 		return new FixOption(id2, name, op?.Description ?? name, op?.Warning ?? string.Empty, riskText, command);
@@ -147,8 +147,8 @@ public sealed class ConnectivityViewModel : ObservableObject
 		IsBusy = true;
 		Findings.Clear();
 		VpnProxyLines.Clear();
-		Summary = "Medindo gateway, DNS, proxy e adaptadores…";
-		_services.SetStatus("Diagnosticando a rede…");
+		Summary = "Measuring gateway, DNS, proxy and adapters…";
+		_services.SetStatus("Diagnosing the network…");
 		try
 		{
 			ConnectionSnapshot connectionSnapshot = await _diagnostics.CaptureAsync(cts.Token);
@@ -164,13 +164,13 @@ public sealed class ConnectivityViewModel : ObservableObject
 			OnPropertyChanged("HasVpnProxyLines");
 			int value = readOnlyList.Count((NetworkFinding f) => f.Severity == FindingSeverity.Problem);
 			int value2 = readOnlyList.Count((NetworkFinding f) => f.Severity == FindingSeverity.Warning);
-			Summary = ((readOnlyList.Count((NetworkFinding f) => f.Severity != FindingSeverity.Info) == 0) ? $"Nenhum problema encontrado nesta medição ({connectionSnapshot.CapturedUtc.ToLocalTime():HH:mm:ss}). Uma medição curta não é prova definitiva da qualidade da conexão." : $"{value} problema(s) e {value2} aviso(s) encontrados ({connectionSnapshot.CapturedUtc.ToLocalTime():HH:mm:ss}), do mais grave ao menos grave.");
-			_services.SetStatus("Diagnóstico concluído.");
+			Summary = ((readOnlyList.Count((NetworkFinding f) => f.Severity != FindingSeverity.Info) == 0) ? $"No problems found in this measurement ({connectionSnapshot.CapturedUtc.ToLocalTime():HH:mm:ss}). A short measurement is not final proof of connection quality." : $"{value} problem(s) and {value2} warning(s) found ({connectionSnapshot.CapturedUtc.ToLocalTime():HH:mm:ss}), most serious first.");
+			_services.SetStatus("Diagnosis complete.");
 		}
 		catch (OperationCanceledException)
 		{
-			Summary = "Diagnóstico cancelado; nenhum resultado parcial é exibido.";
-			_services.SetStatus("Diagnóstico cancelado.");
+			Summary = "Diagnosis cancelled. No partial result is shown.";
+			_services.SetStatus("Diagnosis cancelled.");
 		}
 		finally
 		{
@@ -189,11 +189,11 @@ public sealed class ConnectivityViewModel : ObservableObject
 	{
 		return c switch
 		{
-			VpnProxyCategory.VpnConnectedLikely => "VPN detectada e aparentemente conectada", 
-			VpnProxyCategory.VpnPossibleUnconfirmed => "Possível VPN, sem confirmação da conexão", 
-			VpnProxyCategory.ProxyConfigured => "Proxy configurado", 
-			VpnProxyCategory.NoEvidence => "Nenhuma evidência detectada", 
-			_ => "Estado inconclusivo", 
+			VpnProxyCategory.VpnConnectedLikely => "VPN detected and apparently connected", 
+			VpnProxyCategory.VpnPossibleUnconfirmed => "Possible VPN, connection not confirmed", 
+			VpnProxyCategory.ProxyConfigured => "Proxy set", 
+			VpnProxyCategory.NoEvidence => "No evidence detected", 
+			_ => "Inconclusive", 
 		};
 	}
 
@@ -201,7 +201,7 @@ public sealed class ConnectivityViewModel : ObservableObject
 	{
 		if (!_services.Elevation.IsElevated)
 		{
-			_services.SetStatus("Esta correção exige administrador. Reinicie o VZN Booster como administrador.");
+			_services.SetStatus("This fix requires administrator rights. Restart VZN Booster as administrator.");
 			return;
 		}
 		OperationCatalog.TryGet(id, out AllowedOperation op);
@@ -210,37 +210,37 @@ public sealed class ConnectivityViewModel : ObservableObject
 		{
 			op?.Description ?? name,
 			op?.Warning ?? string.Empty,
-			"O aplicativo mede o gateway e o DNS antes e depois (quando a correção não exige reinício) e mostra os números lado a lado, sem afirmar que o comando causou a diferença.",
-			"O resultado é registrado nos logs."
+			"The app measures the gateway and DNS before and after (when the fix needs no restart) and shows the numbers side by side, without claiming the command caused the difference.",
+			"The result is saved in the logs."
 		};
 		if ((object)op != null && op.RequiresRestart)
 		{
-			list.Add("Esta correção exige REINICIAR o computador para ter efeito completo; não há comparação antes/depois agora.");
+			list.Add("This fix needs a computer RESTART to take full effect. There is no before and after comparison now.");
 		}
 		if (id == "net.dns-flush" || id == "net.dhcp-renew")
 		{
-			list.Add("Se a conexão cair por alguns segundos, aguarde: o aplicativo mede de novo depois de uma pausa.");
+			list.Add("If the connection drops for a few seconds, wait. The app measures again after a short pause.");
 		}
-		ConfirmRequest arg = new ConfirmRequest("Correção de rede", "Executar \"" + name + "\"?", list.Where((string l) => l.Length > 0).ToList(), "Executar", flag ? "Entendo que a conexão pode cair e que pode ser necessário reiniciar o computador." : null);
+		ConfirmRequest arg = new ConfirmRequest("Network fix", "Run \"" + name + "\"?", list.Where((string l) => l.Length > 0).ToList(), "Run", flag ? "I understand the connection can drop and a restart may be needed." : null);
 		if (!_services.Confirm(arg))
 		{
-			_services.SetStatus("Nada foi alterado.");
+			_services.SetStatus("Nothing was changed.");
 			return;
 		}
 		IsBusy = true;
 		try
 		{
-			_services.SetStatus("Executando: " + name + "…");
+			_services.SetStatus("Running: " + name + "…");
 			FixOutcome fixOutcome = await _fixes.ApplyAsync(id, userConfirmed: true);
 			string value = fixOutcome.Entry.Result switch
 			{
-				OperationResult.Success => "comando concluído", 
+				OperationResult.Success => "command finished", 
 				OperationResult.Refused => "recusado", 
 				OperationResult.Cancelled => "cancelado", 
 				_ => "falhou", 
 			};
 			FixResult = $"{name}: {value}.\n{fixOutcome.Summary}";
-			_services.SetStatus((fixOutcome.Entry.Result == OperationResult.Success) ? "Correção executada. Veja os números medidos." : "A correção não foi concluída.");
+			_services.SetStatus((fixOutcome.Entry.Result == OperationResult.Success) ? "Fix ran. See the measured numbers." : "The fix did not complete.");
 		}
 		finally
 		{

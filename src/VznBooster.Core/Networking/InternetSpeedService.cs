@@ -77,11 +77,11 @@ public sealed class InternetSpeedService
 						watch.Stop();
 						if (total != 25000000)
 						{
-							throw new InvalidOperationException($"Download incompleto: recebidos {total:N0} de {25000000:N0} bytes.");
+							throw new InvalidOperationException($"Incomplete download: received {total:N0} of {25000000:N0} bytes.");
 						}
 						if (watch.Elapsed <= TimeSpan.Zero)
 						{
-							throw new InvalidOperationException("O tempo de download não foi válido.");
+							throw new InvalidOperationException("The download time was not valid.");
 						}
 						result = (Bytes: total, Elapsed: watch.Elapsed);
 					}
@@ -98,7 +98,7 @@ public sealed class InternetSpeedService
 			}
 			catch (OperationCanceledException) when (!ct.IsCancellationRequested)
 			{
-				throw new TimeoutException($"O download excedeu o limite de {RequestTimeout.TotalSeconds:N0} segundos.");
+				throw new TimeoutException($"The download exceeded the {RequestTimeout.TotalSeconds:N0} second limit.");
 			}
 		}
 		(long, TimeSpan) result2;
@@ -126,14 +126,14 @@ public sealed class InternetSpeedService
 			watch.Stop();
 			if (watch.Elapsed <= TimeSpan.Zero)
 			{
-				throw new InvalidOperationException("O tempo de upload não foi válido.");
+				throw new InvalidOperationException("The upload time was not valid.");
 			}
 			progress?.Report(new SpeedTestProgress("Upload", 10000000L, 10000000L, SpeedTestCalculator.MegabitsPerSecond(10000000L, watch.Elapsed)));
 			return (Bytes: 10000000L, Elapsed: watch.Elapsed);
 		}
 		catch (OperationCanceledException) when (!ct.IsCancellationRequested)
 		{
-			throw new TimeoutException($"O upload excedeu o limite de {RequestTimeout.TotalSeconds:N0} segundos.");
+			throw new TimeoutException($"The upload exceeded the {RequestTimeout.TotalSeconds:N0} second limit.");
 		}
 	}
 
@@ -150,12 +150,12 @@ public sealed class InternetSpeedService
 			if (!string.IsNullOrWhiteSpace(text))
 			{
 				details = ((text.Length > 200) ? text.Substring(0, 200) : text);
-				details = " Resposta: " + details;
+				details = " Response: " + details;
 			}
 		}
 		catch (Exception ex) when (((ex is HttpRequestException || ex is IOException || ex is OperationCanceledException) ? 1 : 0) != 0)
 		{
 		}
-		throw new HttpRequestException($"A Cloudflare retornou HTTP {response.StatusCode} ({response.StatusCode}).{details}", null, response.StatusCode);
+		throw new HttpRequestException($"Cloudflare returned HTTP {(int)response.StatusCode} ({response.StatusCode}).{details}", null, response.StatusCode);
 	}
 }

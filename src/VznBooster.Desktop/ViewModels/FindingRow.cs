@@ -24,9 +24,9 @@ public sealed class FindingRow
 		SeverityKey = finding.Severity.ToString();
 		SeverityText = finding.Severity switch
 		{
-			FindingSeverity.Problem => "Problema", 
-			FindingSeverity.Warning => "Atenção", 
-			_ => "Informativo", 
+			FindingSeverity.Problem => "Problem", 
+			FindingSeverity.Warning => "Warning", 
+			_ => "Information", 
 		};
 		Fixes = fixes;
 	}

@@ -16,34 +16,34 @@ public static class DnsOperations
 		ArgumentNullException.ThrowIfNull(ipv4Servers, "ipv4Servers");
 		if (ipv4Servers.Count < 1 || ipv4Servers.Count > 4)
 		{
-			throw new ArgumentException("Informe de 1 a 4 servidores DNS.", "ipv4Servers");
+			throw new ArgumentException("Enter 1 to 4 DNS servers.", "ipv4Servers");
 		}
 		List<string> list = new List<string>();
 		foreach (string ipv4Server in ipv4Servers)
 		{
 			if (!IPAddress.TryParse(ipv4Server, out IPAddress address) || address.AddressFamily != AddressFamily.InterNetwork)
 			{
-				throw new ArgumentException("Endereço DNS IPv4 inválido.", "ipv4Servers");
+				throw new ArgumentException("Invalid IPv4 DNS address.", "ipv4Servers");
 			}
 			list.Add(address.ToString());
 		}
 		string value = string.Join(",", list.Select((string c) => "'" + c + "'"));
 		string command = $"Set-DnsClientServerAddress -InterfaceIndex {interfaceIndex} -ServerAddresses ({value}) -ErrorAction Stop";
-		return Build("dns.set", "Define servidores DNS IPv4 do adaptador.", command, "Altera o DNS IPv4 do adaptador selecionado. Requer administrador. Reversível pela Restauração.");
+		return Build("dns.set", "Sets the adapter's IPv4 DNS servers.", command, "Changes the IPv4 DNS of the selected adapter. Requires administrator. Reversible from Restore.");
 	}
 
 	public static ValidatedOperation Reset(int interfaceIndex)
 	{
 		CheckIndex(interfaceIndex);
 		string command = $"Set-DnsClientServerAddress -InterfaceIndex {interfaceIndex} -ResetServerAddresses -ErrorAction Stop";
-		return Build("dns.reset", "Volta o DNS do adaptador para automático (DHCP).", command, "Volta o DNS do adaptador ao modo automático. Requer administrador.");
+		return Build("dns.reset", "Returns the adapter's DNS to automatic (DHCP).", command, "Returns the adapter's DNS to automatic mode. Requires administrator.");
 	}
 
 	private static void CheckIndex(int i)
 	{
 		if (i <= 0)
 		{
-			throw new ArgumentOutOfRangeException("i", "Índice de interface inválido.");
+			throw new ArgumentOutOfRangeException("i", "Invalid interface index.");
 		}
 	}
 

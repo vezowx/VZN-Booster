@@ -18,7 +18,7 @@ public static class DnsWire
 			return ((length > 63 || length == 0) ? true : false) || !l.All((char c) => char.IsAsciiLetterOrDigit(c) || c == '-');
 		}))
 		{
-			throw new ArgumentException("Nome de domínio inválido.", "name");
+			throw new ArgumentException("Invalid domain name.", "name");
 		}
 		List<byte> list = new List<byte>
 		{
@@ -50,16 +50,16 @@ public static class DnsWire
 	{
 		if (data.Length < 12)
 		{
-			return new DnsResponse(Valid: false, -1, 0, "Resposta curta demais.");
+			return new DnsResponse(Valid: false, -1, 0, "Response too short.");
 		}
 		if ((ushort)((data[0] << 8) | data[1]) != expectedId)
 		{
-			return new DnsResponse(Valid: false, -1, 0, "Identificador diferente do esperado.");
+			return new DnsResponse(Valid: false, -1, 0, "Unexpected transaction ID.");
 		}
 		int num = (data[2] << 8) | data[3];
 		if ((num & 0x8000) == 0)
 		{
-			return new DnsResponse(Valid: false, -1, 0, "O pacote não é uma resposta.");
+			return new DnsResponse(Valid: false, -1, 0, "The packet is not a response.");
 		}
 		return new DnsResponse(Valid: true, num & 0xF, (data[6] << 8) | data[7], null);
 	}

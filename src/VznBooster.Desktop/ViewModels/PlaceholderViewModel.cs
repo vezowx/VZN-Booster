@@ -4,7 +4,7 @@ public sealed class PlaceholderViewModel : PageViewModel
 {
 	public string Description { get; }
 
-	public string Notice => "Esta seção ainda não foi implementada. Nenhum dado é exibido para não apresentar informações fictícias.";
+	public string Notice => "This section is not implemented yet. No data is shown, so nothing fictional is presented.";
 
 	public PlaceholderViewModel(string title, string description, AppServices services)
 		: base(title, services)

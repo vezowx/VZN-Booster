@@ -27,19 +27,19 @@ public sealed class PingTestService
 		target = (target ?? string.Empty).Trim();
 		if (Uri.CheckHostName(target) == UriHostNameType.Unknown)
 		{
-			throw new ArgumentException("Destino inválido: informe um nome de host ou endereço IP.", "target");
+			throw new ArgumentException("Invalid target: enter a host name or IP address.", "target");
 		}
 		if (samples < 1 || samples > 100)
 		{
-			throw new ArgumentOutOfRangeException("samples", $"Use de 1 a {100} amostras.");
+			throw new ArgumentOutOfRangeException("samples", $"Use 1 to {100} samples.");
 		}
 		if (interval < TimeSpan.Zero || interval > MaxInterval)
 		{
-			throw new ArgumentOutOfRangeException("interval", "Intervalo deve estar entre 0 e 5 segundos.");
+			throw new ArgumentOutOfRangeException("interval", "Interval must be between 0 and 5 seconds.");
 		}
 		if (timeout < MinTimeout || timeout > MaxTimeout)
 		{
-			throw new ArgumentOutOfRangeException("timeout", "Timeout deve estar entre 100 ms e 10 s.");
+			throw new ArgumentOutOfRangeException("timeout", "Timeout must be between 100 ms and 10 s.");
 		}
 		DateTimeOffset started = DateTimeOffset.UtcNow;
 		List<double?> rtts = new List<double?>(samples);
@@ -57,6 +57,6 @@ public sealed class PingTestService
 		}
 		LatencyStats latencyStats = LatencyStats.FromSamples(rtts);
 		MeasurementKind kind = ((latencyStats.Received <= 0) ? MeasurementKind.Unavailable : MeasurementKind.Measured);
-		return new PingTestResult(target, started, samples, latencyStats, statuses, kind, "ICMP echo até " + target);
+		return new PingTestResult(target, started, samples, latencyStats, statuses, kind, "ICMP echo to " + target);
 	}
 }

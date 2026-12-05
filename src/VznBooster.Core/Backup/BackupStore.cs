@@ -35,7 +35,7 @@ public sealed class BackupStore
 		ArgumentException.ThrowIfNullOrWhiteSpace(operation, "operation");
 		ArgumentNullException.ThrowIfNull(before, "before");
 		ArgumentException.ThrowIfNullOrWhiteSpace(restoreMethod, "restoreMethod");
-		BackupRecord rec = new BackupRecord(1, Guid.NewGuid().ToString("N"), DateTimeOffset.UtcNow, operation, new Dictionary<string, string>(before), null, restoreMethod, "Criado");
+		BackupRecord rec = new BackupRecord(1, Guid.NewGuid().ToString("N"), DateTimeOffset.UtcNow, operation, new Dictionary<string, string>(before), null, restoreMethod, "Created");
 		await WriteAsync(rec, ct).ConfigureAwait(continueOnCapturedContext: false);
 		return rec;
 	}
@@ -44,7 +44,7 @@ public sealed class BackupStore
 	{
 		ArgumentNullException.ThrowIfNull(after, "after");
 		ArgumentException.ThrowIfNullOrWhiteSpace(status, "status");
-		BackupRecord backupRecord = (await GetAsync(id, ct).ConfigureAwait(continueOnCapturedContext: false)) ?? throw new KeyNotFoundException("Backup não encontrado: " + id);
+		BackupRecord backupRecord = (await GetAsync(id, ct).ConfigureAwait(continueOnCapturedContext: false)) ?? throw new KeyNotFoundException("Backup not found: " + id);
 		BackupRecord updated = backupRecord with
 		{
 			After = new Dictionary<string, string>(after),
@@ -65,10 +65,10 @@ public sealed class BackupStore
 		{
 			return null;
 		}
-		BackupRecord backupRecord = JsonSerializer.Deserialize<BackupRecord>(await File.ReadAllTextAsync(path, ct).ConfigureAwait(continueOnCapturedContext: false), Json) ?? throw new InvalidDataException("Backup ilegível: " + id);
+		BackupRecord backupRecord = JsonSerializer.Deserialize<BackupRecord>(await File.ReadAllTextAsync(path, ct).ConfigureAwait(continueOnCapturedContext: false), Json) ?? throw new InvalidDataException("Backup is unreadable: " + id);
 		if (backupRecord.FormatVersion > 1)
 		{
-			throw new NotSupportedException($"Formato de backup {backupRecord.FormatVersion} é mais novo que o suportado.");
+			throw new NotSupportedException($"Backup format {backupRecord.FormatVersion} is newer than this version supports.");
 		}
 		return backupRecord;
 	}

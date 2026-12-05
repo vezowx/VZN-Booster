@@ -65,31 +65,31 @@ public sealed class LogRowViewModel : ObservableObject
 
 	private static string BuildDetail(OperationLogEntry e)
 	{
-		List<string> list = new List<string> { $"Id da operação: {e.Id}" };
+		List<string> list = new List<string> { $"Operation ID: {e.Id}" };
 		if (!string.IsNullOrEmpty(e.Command))
 		{
-			list.Add("Comando: " + e.Command);
+			list.Add("Command: " + e.Command);
 		}
 		if (e.Arguments.Count > 0)
 		{
-			list.Add("Parâmetros:\n  " + string.Join("\n  ", e.Arguments));
+			list.Add("Parameters:\n  " + string.Join("\n  ", e.Arguments));
 		}
 		int? exitCode = e.ExitCode;
 		if (exitCode.HasValue)
 		{
 			int valueOrDefault = exitCode.GetValueOrDefault();
-			list.Add($"Código de saída: {valueOrDefault}");
+			list.Add($"Exit code: {valueOrDefault}");
 		}
 		if (!string.IsNullOrEmpty(e.StdErr))
 		{
-			list.Add("Erro: " + e.StdErr);
+			list.Add("Error: " + e.StdErr);
 		}
 		if (e.BackupId != null)
 		{
-			list.Add("Backup relacionado: " + e.BackupId + " (veja a seção Restauração)");
+			list.Add("Related backup: " + e.BackupId + " (see the Restore page)");
 		}
-		list.Add(e.RestartRequired ? "Exige reinicialização." : "Não exige reinicialização.");
-		list.Add(e.Redacted ? "Dados sensíveis foram ocultados neste registro." : "Nenhum dado sensível precisou ser ocultado.");
+		list.Add(e.RestartRequired ? "Requires a restart." : "No restart required.");
+		list.Add(e.Redacted ? "Sensitive data was hidden in this entry." : "No sensitive data needed hiding.");
 		return string.Join("\n", list);
 	}
 }

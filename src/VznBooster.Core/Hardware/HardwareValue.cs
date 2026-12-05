@@ -5,7 +5,7 @@ public sealed record HardwareValue(string Label, string Value, ValueSource Sourc
 	public string SourceText => Source switch
 	{
 		ValueSource.Measured => "medido", 
-		ValueSource.SystemReported => "informado pelo sistema", 
-		_ => "indisponível", 
+		ValueSource.SystemReported => "reported by the system", 
+		_ => "unavailable", 
 	};
 }

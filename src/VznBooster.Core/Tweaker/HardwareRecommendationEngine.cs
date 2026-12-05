@@ -14,39 +14,39 @@ public static class HardwareRecommendationEngine
 		{
 			list.Add("privacy.bgapps");
 			list.Add("ui.transparency");
-			list2.Add("até 8 GB de RAM: menos captura, aplicativos em segundo plano e efeitos visuais");
+			list2.Add("8 GB of RAM or less: less capture, fewer background apps and visual effects");
 		}
 		else
 		{
-			list2.Add("memória acima de 8 GB: prioridade ao Modo de Jogo e captura sob demanda, sem limpar caches úteis");
+			list2.Add("more than 8 GB of memory: focus on Game Mode and on-demand capture, without clearing useful caches");
 		}
 		if (hardware.HasNvidia)
 		{
 			list.Add("gaming.fullscreenoptimizations");
-			list2.Add("GPU NVIDIA detectada: teste opcional de tela inteira clássica, reversível se houver piora");
+			list2.Add("NVIDIA GPU detected: optional test of classic fullscreen, reversible if it gets worse");
 		}
 		else if (hardware.HasAmdGpu)
 		{
-			list2.Add("GPU AMD detectada: sem alterar valores de driver; mantém somente recursos documentados do Windows");
+			list2.Add("AMD GPU detected: no driver values changed. Only documented Windows features are kept");
 		}
 		else if (hardware.HasIntelGpu)
 		{
 			list.Add("ui.transparency");
-			list2.Add("GPU Intel detectada: reduz efeitos translúcidos que dividem recursos com o sistema");
+			list2.Add("Intel GPU detected: fewer transparency effects that share resources with the system");
 		}
 		else
 		{
-			list2.Add("marca da GPU não confirmada: nenhum ajuste específico de fabricante foi selecionado");
+			list2.Add("GPU brand not confirmed: no vendor-specific setting was selected");
 		}
 		if (hardware.HasAmdCpu)
 		{
-			list2.Add("CPU AMD detectada; nenhum ajuste de afinidade ou boot é necessário para usar os núcleos");
+			list2.Add("AMD CPU detected. No affinity or boot setting is needed to use all cores");
 		}
 		else if (hardware.HasIntelCpu)
 		{
-			list2.Add("CPU Intel detectada; núcleos e threads continuam gerenciados pelo Windows");
+			list2.Add("Intel CPU detected. Cores and threads stay managed by Windows");
 		}
-		string description = "Sugestões para este hardware: " + string.Join("; ", list2) + ". Nada é aplicado até sua confirmação. Configurações Low Latency/Reflex ou Anti-Lag pertencem ao driver/jogo e não são falsificadas pelo VZN.";
-		return new TweakProfile("recommended", "Recomendado para este PC", description, list.Distinct().ToArray());
+		string description = "Suggestions for this hardware: " + string.Join("; ", list2) + ". Nothing is applied until you confirm. Low Latency, Reflex and Anti-Lag settings belong to the driver or the game, and VZN does not fake them.";
+		return new TweakProfile("recommended", "Recommended for this PC", description, list.Distinct().ToArray());
 	}
 }

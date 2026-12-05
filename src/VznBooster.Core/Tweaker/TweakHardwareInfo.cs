@@ -59,15 +59,15 @@ public sealed record TweakHardwareInfo(long? TotalRamBytes, int LogicalProcessor
 			if (ramGb.HasValue)
 			{
 				double valueOrDefault = ramGb.GetValueOrDefault();
-				obj = $"{valueOrDefault:0.#} GB de RAM";
+				obj = $"{valueOrDefault:0.#} GB of RAM";
 			}
 			else
 			{
-				obj = "RAM não identificada";
+				obj = "RAM not identified";
 			}
 			string value = (string)obj;
-			string value2 = ((GpuDescriptions.Count > 0) ? string.Join(" + ", GpuDescriptions) : "GPU não identificada");
-			return $"{value} • {LogicalProcessors} threads • {(string.IsNullOrWhiteSpace(CpuDescription) ? "CPU não identificada" : CpuDescription)} • {value2}";
+			string value2 = ((GpuDescriptions.Count > 0) ? string.Join(" + ", GpuDescriptions) : "GPU not identified");
+			return $"{value} • {LogicalProcessors} threads • {(string.IsNullOrWhiteSpace(CpuDescription) ? "CPU not identified" : CpuDescription)} • {value2}";
 		}
 	}
 }

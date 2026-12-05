@@ -11,7 +11,7 @@ public sealed class CurrentUserRegistry : IRegistryAccessor
 	{
 		if (string.IsNullOrWhiteSpace(keyPath) || keyPath.StartsWith("HKEY", StringComparison.OrdinalIgnoreCase) || keyPath.Contains(".."))
 		{
-			throw new ArgumentException("Caminho de registro inválido.", "keyPath");
+			throw new ArgumentException("Invalid registry path.", "keyPath");
 		}
 	}
 
@@ -20,7 +20,7 @@ public sealed class CurrentUserRegistry : IRegistryAccessor
 		CheckPath(keyPath);
 		if (!OperatingSystem.IsWindows())
 		{
-			throw new PlatformNotSupportedException("O registro só existe no Windows.");
+			throw new PlatformNotSupportedException("The registry only exists on Windows.");
 		}
 		using RegistryKey registryKey = Registry.CurrentUser.OpenSubKey(keyPath);
 		object obj = registryKey?.GetValue(valueName, null);
@@ -33,7 +33,7 @@ public sealed class CurrentUserRegistry : IRegistryAccessor
 		{
 			RegistryValueKind.DWord => new ValueSnapshot(Exists: true, RegKind.DWord, Convert.ToString(obj, CultureInfo.InvariantCulture)), 
 			RegistryValueKind.String => new ValueSnapshot(Exists: true, RegKind.String, (string)obj), 
-			_ => throw new NotSupportedException($"Tipo de valor de registro não suportado: {valueKind}."), 
+			_ => throw new NotSupportedException($"Unsupported registry value type: {valueKind}."), 
 		};
 	}
 
@@ -42,9 +42,9 @@ public sealed class CurrentUserRegistry : IRegistryAccessor
 		CheckPath(keyPath);
 		if (!OperatingSystem.IsWindows())
 		{
-			throw new PlatformNotSupportedException("O registro só existe no Windows.");
+			throw new PlatformNotSupportedException("The registry only exists on Windows.");
 		}
-		using RegistryKey registryKey = Registry.CurrentUser.CreateSubKey(keyPath, writable: true) ?? throw new IOException("Não foi possível abrir a chave de registro para escrita.");
+		using RegistryKey registryKey = Registry.CurrentUser.CreateSubKey(keyPath, writable: true) ?? throw new IOException("Could not open the registry key for writing.");
 		if (kind == RegKind.DWord)
 		{
 			registryKey.SetValue(valueName, int.Parse(value, CultureInfo.InvariantCulture), RegistryValueKind.DWord);
@@ -60,7 +60,7 @@ public sealed class CurrentUserRegistry : IRegistryAccessor
 		CheckPath(keyPath);
 		if (!OperatingSystem.IsWindows())
 		{
-			throw new PlatformNotSupportedException("O registro só existe no Windows.");
+			throw new PlatformNotSupportedException("The registry only exists on Windows.");
 		}
 		using RegistryKey registryKey = Registry.CurrentUser.OpenSubKey(keyPath, writable: true);
 		registryKey?.DeleteValue(valueName, throwOnMissingValue: false);

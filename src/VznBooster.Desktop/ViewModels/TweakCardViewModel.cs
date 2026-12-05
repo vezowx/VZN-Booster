@@ -21,7 +21,7 @@ public sealed class TweakCardViewModel : ObservableObject
 
 	private TweakStatus _status = TweakStatus.Unknown;
 
-	private string _currentText = "Lendo estado atual…";
+	private string _currentText = "Reading current state…";
 
 	private bool _isApplicable = true;
 
@@ -55,24 +55,24 @@ public sealed class TweakCardViewModel : ObservableObject
 
 	public string RiskText => Definition.Risk switch
 	{
-		TweakRisk.Low => "Risco baixo", 
-		TweakRisk.Moderate => "Risco moderado", 
-		_ => "Risco alto", 
+		TweakRisk.Low => "Low risk", 
+		TweakRisk.Moderate => "Moderate risk", 
+		_ => "High risk", 
 	};
 
 	public string BenefitText => Definition.BenefitKind switch
 	{
-		TweakBenefit.Measured => "verificado por medição", 
-		TweakBenefit.Expected => "esperado, mas depende do cenário", 
-		TweakBenefit.Visual => "principalmente visual ou comportamental", 
-		_ => "não mensurável de forma confiável", 
+		TweakBenefit.Measured => "verified by measurement", 
+		TweakBenefit.Expected => "expected, but depends on the situation", 
+		TweakBenefit.Visual => "mostly visual or behavioral", 
+		_ => "cannot be measured reliably", 
 	};
 
 	public string RestartText => Definition.Restart switch
 	{
-		RestartRequirement.None => "Não exige reinício.", 
-		RestartRequirement.SignOut => "Exige encerrar a sessão do Windows e entrar de novo.", 
-		_ => "Exige reiniciar o computador.", 
+		RestartRequirement.None => "No restart required.", 
+		RestartRequirement.SignOut => "Requires signing out of Windows and signing in again.", 
+		_ => "Requires restarting the computer.", 
 	};
 
 	public string AdminText
@@ -81,13 +81,13 @@ public sealed class TweakCardViewModel : ObservableObject
 		{
 			if (!Definition.NeedsAdmin)
 			{
-				return "Não requer administrador (altera apenas o seu usuário).";
+				return "No administrator rights needed (changes only your user).";
 			}
-			return "Requer administrador.";
+			return "Requires administrator rights.";
 		}
 	}
 
-	public string ReversibleText => "Reversível: o valor anterior é salvo antes de aplicar e restaurado depois; se algo mudar nesse meio tempo, o aplicativo avisa antes de sobrescrever.";
+	public string ReversibleText => "Reversible: the previous value is saved before applying and restored later. If something changes in between, the app warns you before overwriting.";
 
 	public string StatusKey => _status.ToString();
 
@@ -97,14 +97,14 @@ public sealed class TweakCardViewModel : ObservableObject
 		{
 			if (!_isApplicable)
 			{
-				return "Indisponível neste Windows";
+				return "Not available on this Windows";
 			}
 			return _status switch
 			{
-				TweakStatus.Applied => "Aplicado", 
-				TweakStatus.Partial => "Parcialmente aplicado", 
-				TweakStatus.NotApplied => "Não aplicado", 
-				_ => "Estado desconhecido", 
+				TweakStatus.Applied => "Applied", 
+				TweakStatus.Partial => "Partly applied", 
+				TweakStatus.NotApplied => "Not applied", 
+				_ => "Unknown state", 
 			};
 		}
 	}
@@ -207,7 +207,7 @@ public sealed class TweakCardViewModel : ObservableObject
 			{
 				return string.Empty;
 			}
-			return "Este ajuste está em vigor, mas não há backup do VZN Booster para ele (aplicado fora do aplicativo ou backup removido). Não é possível reverter com segurança por aqui.";
+			return "This tweak is in effect, but VZN Booster has no backup for it (applied outside the app, or the backup was removed). It cannot be undone safely from here.";
 		}
 	}
 
@@ -299,7 +299,7 @@ public sealed class TweakCardViewModel : ObservableObject
 		_isApplicable = state.Applicable;
 		_notApplicableReason = state.NotApplicableReason;
 		_activeBackupId = activeBackupId;
-		CurrentText = "Estado atual: " + string.Join("  •  ", state.CurrentValues);
+		CurrentText = "Current state: " + string.Join("  •  ", state.CurrentValues);
 		string[] array = new string[12]
 		{
 			"StatusKey", "StatusText", "NotApplicableReason", "HasNotApplicableReason", "CanApply", "HasActiveBackup", "CanRestore", "ActiveBackupId", "RestoreHint", "HasRestoreHint",

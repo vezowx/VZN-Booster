@@ -23,11 +23,11 @@ public sealed class GameNetworkService
 		ArgumentNullException.ThrowIfNull(region, "region");
 		if (!game.Regions.Contains(region))
 		{
-			throw new ArgumentException("A região não pertence ao jogo informado.", "region");
+			throw new ArgumentException("The region does not belong to this game.", "region");
 		}
 		if (samples < 1 || samples > 30)
 		{
-			throw new ArgumentOutOfRangeException("samples", $"Use de 1 a {30} amostras.");
+			throw new ArgumentOutOfRangeException("samples", $"Use 1 to {30} samples.");
 		}
 		if (interval < TimeSpan.Zero || interval > TimeSpan.FromSeconds(5.0))
 		{
@@ -54,9 +54,9 @@ public sealed class GameNetworkService
 		List<string> notes = new List<string>
 		{
 			game.Disclaimer,
-			$"O destino medido é um endpoint regional público da AWS ({region.Host}), usado só como referência de proximidade: {region.Reference}.",
-			"O ping real da partida pode ser diferente: depende do servidor escolhido pelo jogo, do roteamento, do congestionamento, do Wi-Fi e do provedor."
+			$"The measured target is a public AWS regional endpoint ({region.Host}), used only as a proximity reference: {region.Reference}.",
+			"Real match ping can differ. It depends on the server the game picks, routing, congestion, Wi-Fi and your provider."
 		};
-		return new GameNetworkResult(game, region, started, samples, latencyStats, kind, $"Handshake TCP (porta {443}) até o endpoint regional da AWS — ESTIMATIVA INDIRETA", "Baixa", notes);
+		return new GameNetworkResult(game, region, started, samples, latencyStats, kind, $"TCP handshake (port {443}) to the AWS regional endpoint. INDIRECT ESTIMATE", "Low", notes);
 	}
 }

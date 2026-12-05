@@ -22,10 +22,10 @@ public static class LogExporter
 	{
 		return r switch
 		{
-			OperationResult.Success => "Sucesso", 
-			OperationResult.Failed => "Falhou", 
-			OperationResult.Cancelled => "Cancelada", 
-			_ => "Recusada", 
+			OperationResult.Success => "Success", 
+			OperationResult.Failed => "Failed", 
+			OperationResult.Cancelled => "Cancelled", 
+			_ => "Refused", 
 		};
 	}
 
@@ -73,14 +73,14 @@ public static class LogExporter
 
 	private static string Header(DateTimeOffset generatedAt, bool includePersonal, int count)
 	{
-		return $"Gerado em: {generatedAt.ToLocalTime():dd/MM/yyyy HH:mm:ss} — {count} registro(s)\n" + (includePersonal ? "Dados pessoais: INCLUÍDOS por escolha do usuário (IPs, MACs e segredos já eram ocultados na gravação)." : "Dados pessoais: ocultados (nome do usuário em caminhos e nome do computador). IPs, MACs e segredos já eram ocultados na gravação.");
+		return $"Generated: {generatedAt.ToLocalTime():yyyy-MM-dd HH:mm:ss}, {count} entr(ies)\n" + (includePersonal ? "Personal data: INCLUDED by user choice (IPs, MAC addresses and secrets were already hidden when written)." : "Personal data: hidden (user name in paths and computer name). IPs, MAC addresses and secrets were already hidden when written.");
 	}
 
 	public static string ToText(IReadOnlyList<OperationLogEntry> entries, DateTimeOffset generatedAt, bool includePersonal, string? userName = null, string? machineName = null)
 	{
 		ArgumentNullException.ThrowIfNull(entries, "entries");
 		StringBuilder stringBuilder = new StringBuilder();
-		stringBuilder.AppendLine("VZN Booster — Exportação de logs");
+		stringBuilder.AppendLine("VZN Booster log export");
 		stringBuilder.AppendLine(Header(generatedAt, includePersonal, entries.Count));
 		foreach (OperationLogEntry entry in entries)
 		{
@@ -106,7 +106,7 @@ public static class LogExporter
 				stringBuilder2 = stringBuilder;
 				StringBuilder stringBuilder4 = stringBuilder2;
 				handler = new StringBuilder.AppendInterpolatedStringHandler(11, 1, stringBuilder2);
-				handler.AppendLiteral("  Comando: ");
+				handler.AppendLiteral("  Command: ");
 				handler.AppendFormatted(operationLogEntry.Command);
 				stringBuilder4.AppendLine(ref handler);
 			}
@@ -115,7 +115,7 @@ public static class LogExporter
 				stringBuilder2 = stringBuilder;
 				StringBuilder stringBuilder5 = stringBuilder2;
 				handler = new StringBuilder.AppendInterpolatedStringHandler(14, 1, stringBuilder2);
-				handler.AppendLiteral("  Parâmetros: ");
+				handler.AppendLiteral("  Parameters: ");
 				handler.AppendFormatted(string.Join(" | ", operationLogEntry.Arguments));
 				stringBuilder5.AppendLine(ref handler);
 			}
@@ -126,31 +126,31 @@ public static class LogExporter
 				stringBuilder2 = stringBuilder;
 				StringBuilder stringBuilder6 = stringBuilder2;
 				handler = new StringBuilder.AppendInterpolatedStringHandler(19, 1, stringBuilder2);
-				handler.AppendLiteral("  Código de saída: ");
+				handler.AppendLiteral("  Exit code: ");
 				handler.AppendFormatted(valueOrDefault);
 				stringBuilder6.AppendLine(ref handler);
 			}
 			if (!string.IsNullOrWhiteSpace(operationLogEntry.StdOut))
 			{
-				stringBuilder.AppendLine("  Saída: " + operationLogEntry.StdOut.Trim().Replace("\n", "\n    "));
+				stringBuilder.AppendLine("  Output: " + operationLogEntry.StdOut.Trim().Replace("\n", "\n    "));
 			}
 			if (!string.IsNullOrWhiteSpace(operationLogEntry.StdErr))
 			{
-				stringBuilder.AppendLine("  Erro: " + operationLogEntry.StdErr.Trim().Replace("\n", "\n    "));
+				stringBuilder.AppendLine("  Error: " + operationLogEntry.StdErr.Trim().Replace("\n", "\n    "));
 			}
 			if (operationLogEntry.BackupId != null)
 			{
 				stringBuilder2 = stringBuilder;
 				StringBuilder stringBuilder7 = stringBuilder2;
 				handler = new StringBuilder.AppendInterpolatedStringHandler(22, 1, stringBuilder2);
-				handler.AppendLiteral("  Backup relacionado: ");
+				handler.AppendLiteral("  Related backup: ");
 				handler.AppendFormatted(operationLogEntry.BackupId);
 				stringBuilder7.AppendLine(ref handler);
 			}
-			stringBuilder.AppendLine(operationLogEntry.RestartRequired ? "  Exige reinicialização." : "  Não exige reinicialização.");
+			stringBuilder.AppendLine(operationLogEntry.RestartRequired ? "  Requires a restart." : "  No restart required.");
 			if (operationLogEntry.Redacted)
 			{
-				stringBuilder.AppendLine("  [dados sensíveis ocultados neste registro]");
+				stringBuilder.AppendLine("  [sensitive data hidden in this entry]");
 			}
 		}
 		return stringBuilder.ToString();

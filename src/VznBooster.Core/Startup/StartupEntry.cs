@@ -4,9 +4,9 @@ public sealed record StartupEntry(string Id, string Name, StartupSource Source, 
 {
 	public string SourceText => Source switch
 	{
-		StartupSource.CurrentUserRun => "Registro (usuário atual)", 
-		StartupSource.MachineRun => "Registro (todos os usuários)", 
-		StartupSource.MachineRun32 => "Registro (todos os usuários, 32 bits)", 
-		_ => "Pasta Inicializar do usuário", 
+		StartupSource.CurrentUserRun => "Registry (current user)", 
+		StartupSource.MachineRun => "Registry (all users)", 
+		StartupSource.MachineRun32 => "Registry (all users, 32-bit)", 
+		_ => "User Startup folder", 
 	};
 }

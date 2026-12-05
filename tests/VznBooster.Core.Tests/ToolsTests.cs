@@ -41,7 +41,7 @@ public class ToolsTests
     {
         var r = new ToolLauncher(_ => throw new Win32Exception(2)).Launch("mdsched");
         Assert.False(r.Success);
-        Assert.Contains("edição do Windows", r.Message);
+        Assert.Contains("edition of Windows", r.Message);
     }
 
     [Fact]

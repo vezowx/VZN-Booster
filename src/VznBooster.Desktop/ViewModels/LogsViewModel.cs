@@ -23,7 +23,7 @@ public sealed class LogsViewModel : PageViewModel
 
 	private string _searchText = string.Empty;
 
-	private string _info = "Carregando…";
+	private string _info = "Loading…";
 
 	private bool _includePersonal;
 
@@ -103,63 +103,63 @@ public sealed class LogsViewModel : PageViewModel
 				row.RefreshText();
 			}
 		};
-		ResultOptions.Add(new FilterOption<OperationResult?>("Todos", null, delegate(FilterOption<OperationResult?> o)
+		ResultOptions.Add(new FilterOption<OperationResult?>("All", null, delegate(FilterOption<OperationResult?> o)
 		{
 			Pick(ResultOptions, o, delegate(OperationResult? v)
 			{
 				_result = v;
 			});
 		}, selected: true));
-		ResultOptions.Add(new FilterOption<OperationResult?>("Sucesso", OperationResult.Success, delegate(FilterOption<OperationResult?> o)
+		ResultOptions.Add(new FilterOption<OperationResult?>("Success", OperationResult.Success, delegate(FilterOption<OperationResult?> o)
 		{
 			Pick(ResultOptions, o, delegate(OperationResult? v)
 			{
 				_result = v;
 			});
 		}));
-		ResultOptions.Add(new FilterOption<OperationResult?>("Falhou", OperationResult.Failed, delegate(FilterOption<OperationResult?> o)
+		ResultOptions.Add(new FilterOption<OperationResult?>("Failed", OperationResult.Failed, delegate(FilterOption<OperationResult?> o)
 		{
 			Pick(ResultOptions, o, delegate(OperationResult? v)
 			{
 				_result = v;
 			});
 		}));
-		ResultOptions.Add(new FilterOption<OperationResult?>("Recusada", OperationResult.Refused, delegate(FilterOption<OperationResult?> o)
+		ResultOptions.Add(new FilterOption<OperationResult?>("Refused", OperationResult.Refused, delegate(FilterOption<OperationResult?> o)
 		{
 			Pick(ResultOptions, o, delegate(OperationResult? v)
 			{
 				_result = v;
 			});
 		}));
-		ResultOptions.Add(new FilterOption<OperationResult?>("Cancelada", OperationResult.Cancelled, delegate(FilterOption<OperationResult?> o)
+		ResultOptions.Add(new FilterOption<OperationResult?>("Cancelled", OperationResult.Cancelled, delegate(FilterOption<OperationResult?> o)
 		{
 			Pick(ResultOptions, o, delegate(OperationResult? v)
 			{
 				_result = v;
 			});
 		}));
-		PeriodOptions.Add(new FilterOption<TimeSpan?>("Todo o período", null, delegate(FilterOption<TimeSpan?> o)
+		PeriodOptions.Add(new FilterOption<TimeSpan?>("All time", null, delegate(FilterOption<TimeSpan?> o)
 		{
 			Pick(PeriodOptions, o, delegate(TimeSpan? v)
 			{
 				_period = v;
 			});
 		}, selected: true));
-		PeriodOptions.Add(new FilterOption<TimeSpan?>("Últimas 24 h", TimeSpan.FromHours(24.0), delegate(FilterOption<TimeSpan?> o)
+		PeriodOptions.Add(new FilterOption<TimeSpan?>("Last 24 hours", TimeSpan.FromHours(24.0), delegate(FilterOption<TimeSpan?> o)
 		{
 			Pick(PeriodOptions, o, delegate(TimeSpan? v)
 			{
 				_period = v;
 			});
 		}));
-		PeriodOptions.Add(new FilterOption<TimeSpan?>("Últimos 7 dias", TimeSpan.FromDays(7.0), delegate(FilterOption<TimeSpan?> o)
+		PeriodOptions.Add(new FilterOption<TimeSpan?>("Last 7 days", TimeSpan.FromDays(7.0), delegate(FilterOption<TimeSpan?> o)
 		{
 			Pick(PeriodOptions, o, delegate(TimeSpan? v)
 			{
 				_period = v;
 			});
 		}));
-		PeriodOptions.Add(new FilterOption<TimeSpan?>("Últimos 30 dias", TimeSpan.FromDays(30.0), delegate(FilterOption<TimeSpan?> o)
+		PeriodOptions.Add(new FilterOption<TimeSpan?>("Last 30 days", TimeSpan.FromDays(30.0), delegate(FilterOption<TimeSpan?> o)
 		{
 			Pick(PeriodOptions, o, delegate(TimeSpan? v)
 			{
@@ -199,7 +199,7 @@ public sealed class LogsViewModel : PageViewModel
 			_category = null;
 		}
 		CategoryOptions.Clear();
-		CategoryOptions.Add(new FilterOption<string>("Todas", null, delegate(FilterOption<string?> o)
+		CategoryOptions.Add(new FilterOption<string>("All", null, delegate(FilterOption<string?> o)
 		{
 			Pick<string>(CategoryOptions, o, delegate(string v)
 			{
@@ -246,7 +246,7 @@ public sealed class LogsViewModel : PageViewModel
 		{
 			Rows.Add(new LogRowViewModel(item, (string s) => base.Services.Privacy.Display(SensitiveCategory.FilePath, s)));
 		}
-		Info = ((_entries.Count == 0) ? "Nenhuma operação registrada ainda." : $"{_filtered.Count} de {_entries.Count} registro(s) atendem aos filtros; exibindo {Rows.Count} (máximo de {300} mais recentes). A exportação inclui todos os {_filtered.Count}.");
+		Info = ((_entries.Count == 0) ? "No operations recorded yet." : $"{_filtered.Count} of {_entries.Count} entr(ies) match the filters. Showing {Rows.Count} (the {300} most recent at most). The export includes all {_filtered.Count}.");
 		CommandManager.InvalidateRequerySuggested();
 	}
 
@@ -258,7 +258,7 @@ public sealed class LogsViewModel : PageViewModel
 		}
 		if (IncludePersonal)
 		{
-			ConfirmRequest arg = new ConfirmRequest("Exportar logs", "Incluir dados pessoais na exportação?", new string[3] { "O arquivo conterá o nome do usuário em caminhos e o nome do computador, quando aparecerem nos registros.", "Endereços IP, MAC e segredos já são ocultados na gravação e continuarão ocultos.", "Para uma exportação sem dados pessoais, cancele e desmarque a opção." }, "Incluir e exportar");
+			ConfirmRequest arg = new ConfirmRequest("Export logs", "Include personal data in the export?", new string[3] { "The file will contain your user name in paths and the computer name, where they appear in entries.", "IP addresses, MAC addresses and secrets are already hidden when written and stay hidden.", "For an export without personal data, cancel and clear the option." }, "Include and export");
 			if (!base.Services.Confirm(arg))
 			{
 				return;
@@ -266,8 +266,8 @@ public sealed class LogsViewModel : PageViewModel
 		}
 		SaveFileDialog saveFileDialog = new SaveFileDialog
 		{
-			Title = "Exportar logs",
-			Filter = (json ? "JSON (*.json)|*.json" : "Texto (*.txt)|*.txt"),
+			Title = "Export logs",
+			Filter = (json ? "JSON (*.json)|*.json" : "Text (*.txt)|*.txt"),
 			FileName = (json ? "VZN-Booster-logs.json" : "VZN-Booster-logs.txt")
 		};
 		if (saveFileDialog.ShowDialog().GetValueOrDefault())
@@ -275,7 +275,7 @@ public sealed class LogsViewModel : PageViewModel
 			DateTimeOffset now = DateTimeOffset.Now;
 			string contents = (json ? LogExporter.ToJson(_filtered, now, IncludePersonal, Environment.UserName, Environment.MachineName) : LogExporter.ToText(_filtered, now, IncludePersonal, Environment.UserName, Environment.MachineName));
 			await File.WriteAllTextAsync(saveFileDialog.FileName, contents, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-			base.Services.SetStatus(IncludePersonal ? $"{_filtered.Count} registro(s) exportados, incluindo dados pessoais por sua escolha." : $"{_filtered.Count} registro(s) exportados sem dados pessoais.");
+			base.Services.SetStatus(IncludePersonal ? $"{_filtered.Count} entr(ies) exported, including personal data by your choice." : $"{_filtered.Count} entr(ies) exported without personal data.");
 		}
 	}
 }

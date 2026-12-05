@@ -19,18 +19,18 @@
   <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="32,28,32,24">
       <TextBlock Text="Hardware" Style="{StaticResource PageTitle}" />
-      <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,18" Text="Inventário do computador. Cada valor mostra sua fonte; o que não pôde ser lido aparece como indisponível e nunca é estimado." />
+      <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,18" Text="Computer inventory. Each value shows its source. Anything that could not be read shows as unavailable and is never estimated." />
       <WrapPanel Margin="0,0,0,6">
         <Border Style="{StaticResource Chip}">
           <StackPanel Orientation="Horizontal">
-            <TextBlock Text="Computador" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" />
+            <TextBlock Text="Computer" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" />
             <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding ComputerName.Display}" />
             <Button Style="{StaticResource IconButton}" Width="26" Height="26" Margin="6,0,-4,0" Content="{Binding ComputerName.Icon}" ToolTip="{Binding ComputerName.ToolTipText}" Command="{Binding ComputerName.ToggleCommand}" />
           </StackPanel>
         </Border>
         <Border Style="{StaticResource Chip}">
           <StackPanel Orientation="Horizontal">
-            <TextBlock Text="Conta" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" />
+            <TextBlock Text="Account" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" />
             <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding UserName.Display}" />
             <Button Style="{StaticResource IconButton}" Width="26" Height="26" Margin="6,0,-4,0" Content="{Binding UserName.Icon}" ToolTip="{Binding UserName.ToolTipText}" Command="{Binding UserName.ToggleCommand}" />
           </StackPanel>
@@ -38,12 +38,12 @@
       </WrapPanel>
       <Border Style="{StaticResource Card}">
         <StackPanel>
-          <TextBlock Text="Relatório técnico" Style="{StaticResource SectionTitle}" />
+          <TextBlock Text="Technical report" Style="{StaticResource SectionTitle}" />
           <TextBlock Style="{StaticResource Muted}" FontSize="12" Margin="0,4,0,10" Text="{Binding Info}" />
-          <CheckBox Content="Incluir nome do computador e da conta no relatório (desmarcado por padrão)" IsChecked="{Binding IncludePersonal}" />
+          <CheckBox Content="Include computer and account names in the report (off by default)" IsChecked="{Binding IncludePersonal}" />
           <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-            <Button Content="Exportar relatório…" Style="{StaticResource PrimaryButton}" Command="{Binding ExportCommand}" />
-            <Button Content="Atualizar" Style="{StaticResource SecondaryButton}" Command="{Binding RefreshCommand}" />
+            <Button Content="Export report…" Style="{StaticResource PrimaryButton}" Command="{Binding ExportCommand}" />
+            <Button Content="Refresh" Style="{StaticResource SecondaryButton}" Command="{Binding RefreshCommand}" />
           </StackPanel>
         </StackPanel>
       </Border>

@@ -25,18 +25,18 @@ public sealed partial class PowerPlanService
 		string current = await GetActiveSchemeAsync(ct);
 		if (current == null)
 		{
-			return new PowerPlanResult(Success: false, Changed: false, "Não foi possível identificar o plano de energia ativo; nada foi alterado.");
+			return new PowerPlanResult(Success: false, Changed: false, "Could not identify the active power plan. Nothing was changed.");
 		}
 		if (current.Equals("8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c", StringComparison.OrdinalIgnoreCase))
 		{
-			return new PowerPlanResult(Success: true, Changed: false, "O plano Alto desempenho já está ativo.", current);
+			return new PowerPlanResult(Success: true, Changed: false, "The High performance plan is already active.", current);
 		}
 		if (!(await SetActiveAsync("8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c", ct)))
 		{
-			return new PowerPlanResult(Success: false, Changed: false, "O Windows recusou a troca do plano de energia. Tente executar como administrador; o plano anterior foi mantido.");
+			return new PowerPlanResult(Success: false, Changed: false, "Windows refused to switch the power plan. Try running as administrator. The previous plan was kept.");
 		}
 		bool ok = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c".Equals(await GetActiveSchemeAsync(ct), StringComparison.OrdinalIgnoreCase);
-		string message = (ok ? "Plano Alto desempenho ativado e verificado. O plano anterior pode ser restaurado nesta tela." : "A troca foi enviada, mas não foi possível confirmar o plano ativo.");
+		string message = (ok ? "High performance plan activated and verified. You can restore the previous plan on this page." : "The switch was sent, but the active plan could not be confirmed.");
 		await LogAsync("power.high-performance", ok, message);
 		return new PowerPlanResult(ok, ok, message, current);
 	}
@@ -45,14 +45,14 @@ public sealed partial class PowerPlanService
 	{
 		if (!Guid.TryParse(schemeGuid, out var _))
 		{
-			return new PowerPlanResult(Success: false, Changed: false, "Não há um plano anterior válido salvo pelo VZN Booster.");
+			return new PowerPlanResult(Success: false, Changed: false, "No valid previous plan was saved by VZN Booster.");
 		}
 		if (!(await SetActiveAsync(schemeGuid, ct)))
 		{
-			return new PowerPlanResult(Success: false, Changed: false, "Não foi possível restaurar o plano anterior. Nenhum outro plano foi alterado pelo aplicativo.");
+			return new PowerPlanResult(Success: false, Changed: false, "Could not restore the previous plan. No other plan was changed by the app.");
 		}
 		bool ok = schemeGuid.Equals(await GetActiveSchemeAsync(ct), StringComparison.OrdinalIgnoreCase);
-		string message = (ok ? "Plano de energia anterior restaurado e verificado." : "A restauração foi enviada, mas não pôde ser confirmada.");
+		string message = (ok ? "Previous power plan restored and verified." : "The restore was sent, but it could not be confirmed.");
 		await LogAsync("power.restore", ok, message);
 		return new PowerPlanResult(ok, ok, message);
 	}
@@ -110,7 +110,7 @@ public sealed partial class PowerPlanService
 
 	private Task LogAsync(string action, bool success, string message)
 	{
-		return _log.WriteAsync(new OperationLogEntry(Guid.NewGuid(), DateTimeOffset.UtcNow, "Desempenho", action, null, new string[1] { "powercfg.exe /setactive" }, null, message, null, TimeSpan.Zero, (!success) ? OperationResult.Failed : OperationResult.Success, RestartRequired: false, null, Redacted: false), CancellationToken.None);
+		return _log.WriteAsync(new OperationLogEntry(Guid.NewGuid(), DateTimeOffset.UtcNow, "Performance", action, null, new string[1] { "powercfg.exe /setactive" }, null, message, null, TimeSpan.Zero, (!success) ? OperationResult.Failed : OperationResult.Success, RestartRequired: false, null, Redacted: false), CancellationToken.None);
 	}
 
 	[GeneratedRegex("[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}")]

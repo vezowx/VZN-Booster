@@ -12,7 +12,7 @@ public class DataMaskerPrivacyTests
     {
         Assert.Equal("****:****:****:****:****:****:****:****", DataMasker.MaskIPv6("2804:14c:1234::1"));
         Assert.Equal("****:****:****:****:****:****:****:****", DataMasker.MaskAddress("fe80::1%12"));
-        Assert.Equal("[valor oculto]", DataMasker.MaskIPv6("192.168.0.1"));
+        Assert.Equal("[value hidden]", DataMasker.MaskIPv6("192.168.0.1"));
     }
 
     [Fact]

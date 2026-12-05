@@ -23,7 +23,7 @@ public static class LogRedactor
 	public static string Redact(string input, out bool changed)
 	{
 		ArgumentNullException.ThrowIfNull(input, "input");
-		string input2 = Secret.Replace(input, "$1=[segredo oculto]");
+		string input2 = Secret.Replace(input, "$1=[secret hidden]");
 		input2 = Mac.Replace(input2, (Match m) => DataMasker.MaskMac(m.Value));
 		input2 = Ipv6.Replace(input2, (Match m) => DataMasker.MaskIPv6(m.Value));
 		input2 = Ipv4.Replace(input2, (Match m) => DataMasker.MaskIPv4(m.Value));

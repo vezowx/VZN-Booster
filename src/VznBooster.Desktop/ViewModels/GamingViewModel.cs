@@ -28,7 +28,7 @@ public sealed class GamingViewModel : ObservableObject
 
 	private string _searchText = string.Empty;
 
-	private string _resultText = "Escolha um jogo e uma região e clique em \"Estimar\".";
+	private string _resultText = "Choose a game and a region, then click \"Estimate\".";
 
 	private string _customName = string.Empty;
 
@@ -146,9 +146,9 @@ public sealed class GamingViewModel : ObservableObject
 		}
 		foreach (CustomGameProfileSetting customGameProfile in _services.Settings.Current.CustomGameProfiles)
 		{
-			GameProfile profile = new GameProfile("custom:" + customGameProfile.Id, customGameProfile.Name, "Perfil personalizado: mede ICMP diretamente até o host informado, não um servidor de partida identificado pelo aplicativo.", new GameRegion[1]
+			GameProfile profile = new GameProfile("custom:" + customGameProfile.Id, customGameProfile.Name, "Custom profile: measures ICMP directly to the host you entered, not a match server identified by the app.", new GameRegion[1]
 			{
-				new GameRegion("host", "Destino personalizado", customGameProfile.Host, "Host informado pelo usuário")
+				new GameRegion("host", "Custom target", customGameProfile.Host, "Host entered by the user")
 			});
 			_allGames.Add(new GameOption(profile, SelectGame));
 		}
@@ -161,17 +161,17 @@ public sealed class GamingViewModel : ObservableObject
 		int length = text.Length;
 		if ((length < 1 || length > 40) ? true : false)
 		{
-			_services.SetStatus("Informe um nome de perfil com 1 a 40 caracteres.");
+			_services.SetStatus("Enter a profile name with 1 to 40 characters.");
 			return;
 		}
 		if (text2.Length > 253 || Uri.CheckHostName(text2) == UriHostNameType.Unknown)
 		{
-			_services.SetStatus("Destino inválido: informe apenas um nome de host ou endereço IP, sem http:// ou porta.");
+			_services.SetStatus("Invalid target: enter only a host name or IP address, without http:// or a port.");
 			return;
 		}
 		if (_services.Settings.Current.CustomGameProfiles.Count >= 20)
 		{
-			_services.SetStatus("Limite de 20 perfis personalizados atingido. Remova um perfil antes de adicionar outro.");
+			_services.SetStatus("Limit of 20 custom profiles reached. Remove a profile before adding another.");
 			return;
 		}
 		CustomGameProfileSetting setting = new CustomGameProfileSetting(Guid.NewGuid().ToString("N"), text, text2);
@@ -184,8 +184,8 @@ public sealed class GamingViewModel : ObservableObject
 		ReloadGames();
 		ApplyFilter();
 		_allGames.First((GameOption g) => g.Profile.Id == "custom:" + setting.Id).IsSelected = true;
-		ResultText = "Perfil \"" + setting.Name + "\" salvo. Selecione \"Destino personalizado\" e clique em Medir.";
-		_services.SetStatus("Perfil personalizado salvo neste computador.");
+		ResultText = "Profile \"" + setting.Name + "\" saved. Select \"Custom target\" and click Measure.";
+		_services.SetStatus("Custom profile saved on this computer.");
 	}
 
 	private void RemoveCustomProfile()
@@ -206,8 +206,8 @@ public sealed class GamingViewModel : ObservableObject
 		Regions.Clear();
 		OnPropertyChanged("HasRegions");
 		ApplyFilter();
-		ResultText = "Perfil personalizado removido. Os perfis prontos continuam disponíveis.";
-		_services.SetStatus("Perfil personalizado removido.");
+		ResultText = "Custom profile removed. The built-in profiles are still available.";
+		_services.SetStatus("Custom profile removed.");
 	}
 
 	private void ApplyFilter()
@@ -261,23 +261,23 @@ public sealed class GamingViewModel : ObservableObject
 				_cts = cts;
 				IsBusy = true;
 				bool flag = game.Profile.Id.StartsWith("custom:", StringComparison.Ordinal);
-				_services.SetStatus(flag ? ("Medindo ICMP para " + game.Name + "…") : $"Estimando proximidade para {game.Name} — {region.Name}…");
+				_services.SetStatus(flag ? ("Measuring ICMP to " + game.Name + "…") : $"Estimating proximity for {game.Name}, {region.Name}…");
 				try
 				{
 					if (flag)
 					{
 						ShowCustom(game, await _ping.RunAsync(region.Region.Host, 10, TimeSpan.FromMilliseconds(250.0), TimeSpan.FromSeconds(2.0), cts.Token));
-						_services.SetStatus("Medição do perfil personalizado concluída.");
+						_services.SetStatus("Custom profile measurement complete.");
 						return;
 					}
 					Show(vpnLikely: await Task.Run(() => VpnProxyDetector.Evaluate(NetworkAdapterReader.ReadAll(), ProxyReader.Read(new CurrentUserRegistry())).VpnLikely, cts.Token), r: await _service.RunAsync(game.Profile, region.Region, 10, TimeSpan.FromMilliseconds(250.0), TimeSpan.FromSeconds(2.0), cts.Token));
-					_services.SetStatus("Estimativa concluída.");
+					_services.SetStatus("Estimate complete.");
 					return;
 				}
 				catch (OperationCanceledException)
 				{
-					ResultText = "Estimativa cancelada; nenhum resultado parcial é exibido.";
-					_services.SetStatus("Estimativa cancelada.");
+					ResultText = "Estimate cancelled. No partial result is shown.";
+					_services.SetStatus("Estimate cancelled.");
 					return;
 				}
 				finally
@@ -287,14 +287,14 @@ public sealed class GamingViewModel : ObservableObject
 				}
 			}
 		}
-		ResultText = "Selecione um jogo e uma região.";
+		ResultText = "Select a game and a region.";
 	}
 
 	private void ShowCustom(GameOption game, PingTestResult r)
 	{
 		LatencyStats stats = r.Stats;
-		ResultText = $"{((r.Kind == MeasurementKind.Measured) ? "MEDIDO" : "INDISPONÍVEL — nenhuma resposta ICMP")} — perfil personalizado\nPerfil: {game.Name}   Destino: {r.Target}   Horário: {r.StartedUtc.ToLocalTime():HH:mm:ss}\nMétodo: ICMP echo direto até o host informado por você; não é uma medição identificada do servidor da partida.\nAmostras: {stats.Sent}   Respostas: {stats.Received}   Perda: {stats.LossPercent:0.#}%\nMínimo: {Ms(stats.MinMs)}   Média: {Ms(stats.AvgMs)}   Máximo: {Ms(stats.MaxMs)}   Jitter: {Ms(stats.JitterMs)}\n" + "Timeout pode significar perda ou bloqueio de ICMP pelo destino.";
-		History.Insert(0, $"{DateTime.Now:HH:mm:ss} — {game.Name} / personalizado — média {Ms(stats.AvgMs)} — perda {stats.LossPercent:0.#}%");
+		ResultText = $"{((r.Kind == MeasurementKind.Measured) ? "MEASURED" : "UNAVAILABLE (no ICMP reply)")}, custom profile\nProfile: {game.Name}   Target: {r.Target}   Time: {r.StartedUtc.ToLocalTime():HH:mm:ss}\nMethod: direct ICMP echo to the host you entered. This is not a measurement of an identified match server.\nSamples: {stats.Sent}   Replies: {stats.Received}   Loss: {stats.LossPercent:0.#}%\nMinimum: {Ms(stats.MinMs)}   Average: {Ms(stats.AvgMs)}   Maximum: {Ms(stats.MaxMs)}   Jitter: {Ms(stats.JitterMs)}\n" + "A timeout can mean packet loss or that the target blocks ICMP.";
+		History.Insert(0, $"{DateTime.Now:HH:mm:ss}  {game.Name} / custom  average {Ms(stats.AvgMs)}  loss {stats.LossPercent:0.#}%");
 		while (History.Count > 20)
 		{
 			History.RemoveAt(History.Count - 1);
@@ -305,16 +305,16 @@ public sealed class GamingViewModel : ObservableObject
 			{
 				return $"{v:0.0} ms";
 			}
-			return "indisponível";
+			return "unavailable";
 		}
 	}
 
 	private void Show(GameNetworkResult r, bool vpnLikely)
 	{
 		LatencyStats stats = r.Stats;
-		string value = ((r.Kind == MeasurementKind.Estimated) ? ("ESTIMADO (indireto) — confiança " + r.Confidence) : "INDISPONÍVEL — nenhuma resposta do destino auxiliar");
-		ResultText = $"{value}\nJogo: {r.Game.Name}   Região: {r.Region.Name}   Horário: {r.StartedUtc.ToLocalTime():HH:mm:ss}\nMétodo: {r.Method}\nAmostras: {stats.Sent}   Respostas: {stats.Received}   Perda: {stats.LossPercent:0.#}%\nMínimo: {Ms(stats.MinMs)}   Média: {Ms(stats.AvgMs)}   Máximo: {Ms(stats.MaxMs)}   Jitter: {Ms(stats.JitterMs)}\n\n" + string.Join("\n", r.Notes.Select((string n) => "• " + n)) + (vpnLikely ? "\n• Indício de VPN conectada: o resultado reflete o caminho pela VPN, e comparar com medições sem VPN não prova que ela melhora ou piora a conexão." : "\n• Nenhum indício de VPN foi encontrado (detecção por indícios, não é prova).") + "\n• Só o handshake TCP é enviado ao endpoint da AWS; nenhum dado pessoal é transmitido.";
-		History.Insert(0, $"{DateTime.Now:HH:mm:ss} — {r.Game.Name} / {r.Region.Name} — {((r.Kind == MeasurementKind.Estimated) ? "estimado" : "indisponível")} — média {Ms(stats.AvgMs)} — perda {stats.LossPercent:0.#}%");
+		string value = ((r.Kind == MeasurementKind.Estimated) ? ("ESTIMATED (indirect), confidence " + r.Confidence) : "UNAVAILABLE (no reply from the reference target)");
+		ResultText = $"{value}\nGame: {r.Game.Name}   Region: {r.Region.Name}   Time: {r.StartedUtc.ToLocalTime():HH:mm:ss}\nMethod: {r.Method}\nSamples: {stats.Sent}   Replies: {stats.Received}   Loss: {stats.LossPercent:0.#}%\nMinimum: {Ms(stats.MinMs)}   Average: {Ms(stats.AvgMs)}   Maximum: {Ms(stats.MaxMs)}   Jitter: {Ms(stats.JitterMs)}\n\n" + string.Join("\n", r.Notes.Select((string n) => "• " + n)) + (vpnLikely ? "\n• A VPN looks connected: the result reflects the path through the VPN, and comparing with measurements without the VPN does not prove it helps or hurts the connection." : "\n• No sign of a VPN was found (detection by signals, not proof).") + "\n• Only a TCP handshake is sent to the AWS endpoint. No personal data is sent.";
+		History.Insert(0, $"{DateTime.Now:HH:mm:ss}  {r.Game.Name} / {r.Region.Name}  {((r.Kind == MeasurementKind.Estimated) ? "estimated" : "unavailable")}  average {Ms(stats.AvgMs)}  loss {stats.LossPercent:0.#}%");
 		while (History.Count > 20)
 		{
 			History.RemoveAt(History.Count - 1);
@@ -325,7 +325,7 @@ public sealed class GamingViewModel : ObservableObject
 			{
 				return $"{v:0.0} ms";
 			}
-			return "indisponível";
+			return "unavailable";
 		}
 	}
 }

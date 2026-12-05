@@ -39,14 +39,14 @@ public sealed class ProcessControlService
 		ArgumentNullException.ThrowIfNull(p, "p");
 		if (p.Pid == ownPid)
 		{
-			return "É o próprio VZN Booster.";
+			return "This is VZN Booster itself.";
 		}
 		switch (ProcessClassifier.Classify(p))
 		{
 		case ProcessKind.System:
-			return "É um processo do sistema do Windows.";
+			return "This is a Windows system process.";
 		case ProcessKind.Service:
-			return "É um serviço ou processo da sessão do sistema.";
+			return "This is a service or a process in the system session.";
 		default:
 		{
 			string text;
@@ -62,7 +62,7 @@ public sealed class ProcessControlService
 			string item = text;
 			if (ProtectedNames.Contains(item))
 			{
-				return "É um componente essencial do Windows ou de segurança.";
+				return "This is an essential Windows or security component.";
 			}
 			return null;
 		}
@@ -73,17 +73,17 @@ public sealed class ProcessControlService
 	{
 		if (!userConfirmed)
 		{
-			return new ProcessActionResult(ProcessActionKind.Refused, "Confirmação explícita ausente; nada foi encerrado.");
+			return new ProcessActionResult(ProcessActionKind.Refused, "Explicit confirmation missing. Nothing was closed.");
 		}
 		ProcessSnapshot p = _controller.Find(pid);
 		if ((object)p == null)
 		{
-			return new ProcessActionResult(ProcessActionKind.NotFound, "O processo não existe mais.");
+			return new ProcessActionResult(ProcessActionKind.NotFound, "The process no longer exists.");
 		}
 		string text = ProtectionReason(p, _ownPid);
 		if (text != null)
 		{
-			string refusal = "Este processo não pode ser encerrado pelo VZN Booster. " + text;
+			string refusal = "VZN Booster cannot end this process. " + text;
 			await LogAsync(force, p, OperationResult.Refused, refusal).ConfigureAwait(continueOnCapturedContext: false);
 			return new ProcessActionResult(ProcessActionKind.Refused, refusal);
 		}
@@ -91,13 +91,13 @@ public sealed class ProcessControlService
 		if (force)
 		{
 			bool gone = _controller.Kill(pid) && !_controller.IsRunning(pid);
-			string refusal = (gone ? "Processo encerrado à força. Dados não salvos podem ter sido perdidos." : "Não foi possível encerrar o processo à força (acesso negado ou ele continua em execução).");
+			string refusal = (gone ? "Process force-closed. Unsaved data may have been lost." : "Could not force-close the process (access denied, or it is still running).");
 			await LogAsync(force: true, p, (!gone) ? OperationResult.Failed : OperationResult.Success, refusal).ConfigureAwait(continueOnCapturedContext: false);
 			return new ProcessActionResult((!gone) ? ProcessActionKind.Failed : ProcessActionKind.Success, refusal);
 		}
 		if (!_controller.RequestClose(pid))
 		{
-			string refusal = "O processo não tem janela que possa ser fechada normalmente. Se for necessário, use o encerramento forçado (pode perder dados).";
+			string refusal = "The process has no window that can be closed normally. If needed, use Force close (data can be lost).";
 			await LogAsync(force: false, p, OperationResult.Failed, refusal).ConfigureAwait(continueOnCapturedContext: false);
 			return new ProcessActionResult(ProcessActionKind.StillRunning, refusal);
 		}
@@ -106,17 +106,17 @@ public sealed class ProcessControlService
 			ct.ThrowIfCancellationRequested();
 			if (!_controller.IsRunning(pid))
 			{
-				await LogAsync(force: false, p, OperationResult.Success, "O processo foi fechado normalmente.").ConfigureAwait(continueOnCapturedContext: false);
-				return new ProcessActionResult(ProcessActionKind.Success, "O processo foi fechado normalmente.");
+				await LogAsync(force: false, p, OperationResult.Success, "The process closed normally.").ConfigureAwait(continueOnCapturedContext: false);
+				return new ProcessActionResult(ProcessActionKind.Success, "The process closed normally.");
 			}
 			await Task.Delay(_poll, ct).ConfigureAwait(continueOnCapturedContext: false);
 		}
-		await LogAsync(force: false, p, OperationResult.Failed, "O processo recebeu o pedido de fechamento, mas continua em execução (pode estar pedindo para salvar algo). Nada foi forçado.").ConfigureAwait(continueOnCapturedContext: false);
-		return new ProcessActionResult(ProcessActionKind.StillRunning, "O processo recebeu o pedido de fechamento, mas continua em execução (pode estar pedindo para salvar algo). Nada foi forçado.");
+		await LogAsync(force: false, p, OperationResult.Failed, "The process received the close request but is still running (it may be asking to save something). Nothing was forced.").ConfigureAwait(continueOnCapturedContext: false);
+		return new ProcessActionResult(ProcessActionKind.StillRunning, "The process received the close request but is still running (it may be asking to save something). Nothing was forced.");
 	}
 
 	private Task LogAsync(bool force, ProcessSnapshot p, OperationResult result, string summary)
 	{
-		return _log.WriteAsync(new OperationLogEntry(Guid.NewGuid(), DateTimeOffset.UtcNow, "Desempenho", "process." + (force ? "kill" : "close") + ":" + p.Name, null, new string[1] { $"PID {p.Pid}" }, null, summary, null, TimeSpan.Zero, result, RestartRequired: false, null, Redacted: false), CancellationToken.None);
+		return _log.WriteAsync(new OperationLogEntry(Guid.NewGuid(), DateTimeOffset.UtcNow, "Performance", "process." + (force ? "kill" : "close") + ":" + p.Name, null, new string[1] { $"PID {p.Pid}" }, null, summary, null, TimeSpan.Zero, result, RestartRequired: false, null, Redacted: false), CancellationToken.None);
 	}
 }

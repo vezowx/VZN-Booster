@@ -12,11 +12,11 @@ namespace VznBooster.Desktop.ViewModels;
 
 public sealed class StartupViewModel : PageViewModel
 {
-	private const string SecurityAck = "Entendo que este item parece ser de segurança e quero desativá-lo mesmo assim.";
+	private const string SecurityAck = "I understand this item looks security-related and I want to disable it anyway.";
 
 	private bool _busy;
 
-	private string _summary = "Carregando…";
+	private string _summary = "Loading…";
 
 	private string _lastResult = string.Empty;
 
@@ -57,7 +57,7 @@ public sealed class StartupViewModel : PageViewModel
 	public bool HasLastResult => _lastResult.Length > 0;
 
 	public StartupViewModel(AppServices services)
-		: base("Inicialização", services)
+		: base("Startup", services)
 	{
 		PathsField = new SensitiveField(services.Privacy, SensitiveCategory.FilePath, () => (string?)null);
 		services.Privacy.Changed += delegate
@@ -88,7 +88,7 @@ public sealed class StartupViewModel : PageViewModel
 		}
 		int num = readOnlyList.Count((StartupEntry e) => e.Enabled);
 		int num2 = readOnlyList.Count((StartupEntry e) => e.ExecutablePath != null && !e.ExecutableExists);
-		Summary = ((readOnlyList.Count == 0) ? "Nenhuma entrada de inicialização encontrada." : ($"{readOnlyList.Count} entrada(s): {num} ativada(s), {readOnlyList.Count - num} desativada(s)" + ((num2 > 0) ? $"; {num2} apontam para um executável que não existe mais." : ".")));
+		Summary = ((readOnlyList.Count == 0) ? "No startup entries found." : ($"{readOnlyList.Count} entr(ies): {num} enabled, {readOnlyList.Count - num} disabled" + ((num2 > 0) ? $". {num2} point to an executable that no longer exists." : ".")));
 		CommandManager.InvalidateRequerySuggested();
 	}
 
@@ -98,22 +98,22 @@ public sealed class StartupViewModel : PageViewModel
 		bool flag = !entry.Enabled;
 		List<string> list = new List<string>
 		{
-			flag ? ("Ativa a entrada \"" + entry.Name + "\": o programa voltará a iniciar com o Windows.") : ("Desativa a entrada \"" + entry.Name + "\": o programa NÃO iniciará mais com o Windows, mas continua instalado e pode ser aberto manualmente."),
-			"Como funciona: a entrada é marcada como desativada no mesmo local usado pelo Gerenciador de Tarefas. Nenhum arquivo e nenhuma entrada são apagados.",
-			$"Origem: {entry.SourceText}. Editor: {row.PublisherText}.",
-			"Não exige administrador nem reinicialização; o efeito vale a partir do próximo logon.",
-			"Se este item for de segurança (antivírus, firewall) ou de acessibilidade, mantenha-o ativo.",
-			"Antes de alterar, o estado atual é salvo em backup; depois, o valor é lido de novo para verificar, e o resultado vai para os logs. Para desfazer: \"Restauração\"."
+			flag ? ("Enables the entry \"" + entry.Name + "\": the program starts with Windows again.") : ("Disables the entry \"" + entry.Name + "\": the program will NOT start with Windows, but stays installed and can be opened manually."),
+			"How it works: the entry is marked as disabled in the same place Task Manager uses. No file or entry is deleted.",
+			$"Source: {entry.SourceText}. Publisher: {row.PublisherText}.",
+			"Needs no administrator rights or restart. It takes effect at the next sign-in.",
+			"If this item is a security tool (antivirus, firewall) or an accessibility tool, keep it enabled.",
+			"Before the change, the current state is saved as a backup. Afterwards the value is read again to verify it, and the result goes to the logs. To undo: \"Restore\"."
 		};
 		if (row.Broken)
 		{
-			list.Insert(1, "Atenção: o executável desta entrada não foi encontrado; ela pode estar quebrada (programa removido).");
+			list.Insert(1, "Note: this entry's executable was not found. It may be broken (program removed).");
 		}
 		bool flag2 = !flag && entry.LooksSecurityRelated;
-		ConfirmRequest arg = new ConfirmRequest(flag ? "Ativar na inicialização" : "Desativar na inicialização", (flag ? "Ativar" : "Desativar") + " \"" + entry.Name + "\" na inicialização?", list, flag ? "Ativar" : "Desativar", flag2 ? "Entendo que este item parece ser de segurança e quero desativá-lo mesmo assim." : null);
+		ConfirmRequest arg = new ConfirmRequest(flag ? "Enable at startup" : "Disable at startup", (flag ? "Enable" : "Disable") + " \"" + entry.Name + "\" at startup?", list, flag ? "Enable" : "Disable", flag2 ? "I understand this item looks security-related and I want to disable it anyway." : null);
 		if (!base.Services.Confirm(arg))
 		{
-			base.Services.SetStatus("Nada foi alterado.");
+			base.Services.SetStatus("Nothing was changed.");
 			return;
 		}
 		_busy = true;
@@ -122,7 +122,7 @@ public sealed class StartupViewModel : PageViewModel
 		{
 			TweakOutcome tweakOutcome = await base.Services.Startup.SetEnabledAsync(entry.Id, flag, userConfirmed: true, flag2);
 			LastResult = entry.Name + ": " + tweakOutcome.Message;
-			base.Services.SetStatus(tweakOutcome.IsSuccess ? "Alteração concluída." : "A alteração não foi concluída.");
+			base.Services.SetStatus(tweakOutcome.IsSuccess ? "Change complete." : "The change did not complete.");
 		}
 		finally
 		{

@@ -50,7 +50,7 @@ public sealed class TweakEngine
 			int valueOrDefault = minBuild.GetValueOrDefault();
 			if (num < valueOrDefault)
 			{
-				reason = $"Requer Windows build {valueOrDefault} ou superior.";
+				reason = $"Requires Windows build {valueOrDefault} or later.";
 				return false;
 			}
 		}
@@ -60,7 +60,7 @@ public sealed class TweakEngine
 			int valueOrDefault2 = minBuild.GetValueOrDefault();
 			if (num > valueOrDefault2)
 			{
-				reason = def.CompatibilityNote ?? $"Não disponível neste Windows (build {num}).";
+				reason = def.CompatibilityNote ?? $"Not available on this Windows (build {num}).";
 				return false;
 			}
 		}
@@ -84,7 +84,7 @@ public sealed class TweakEngine
 		}
 		catch (Exception ex) when (IsRegistryError(ex))
 		{
-			return new TweakState(def2, applicable, reason ?? ("Estado atual indisponível (" + ex.GetType().Name + ")."), TweakStatus.Unknown, new string[1] { "indisponível" });
+			return new TweakState(def2, applicable, reason ?? ("Current state unavailable (" + ex.GetType().Name + ")."), TweakStatus.Unknown, new string[1] { "unavailable" });
 		}
 	}
 
@@ -93,21 +93,21 @@ public sealed class TweakEngine
 		string tweakId2 = tweakId;
 		string value;
 		return (from r in await _backups.ListAsync(ct).ConfigureAwait(continueOnCapturedContext: false)
-			where r.Operation == "tweak.apply" && r.Before.TryGetValue("tweakId", out value) && value == tweakId2 && r.Status.StartsWith("Aplicado", StringComparison.Ordinal)
+			where r.Operation == "tweak.apply" && r.Before.TryGetValue("tweakId", out value) && value == tweakId2 && r.Status.StartsWith("Applied", StringComparison.Ordinal)
 			orderby r.CreatedUtc descending
 			select r).FirstOrDefault();
 	}
 
 	public async Task<TweakOutcome> ApplyAsync(string tweakId, bool userConfirmed, CancellationToken ct = default(CancellationToken))
 	{
-		TweakDefinition def = TweakCatalog.Find(tweakId) ?? throw new ArgumentException("Ajuste desconhecido: " + tweakId, "tweakId");
+		TweakDefinition def = TweakCatalog.Find(tweakId) ?? throw new ArgumentException("Unknown tweak: " + tweakId, "tweakId");
 		if (!userConfirmed)
 		{
-			return Result(TweakResultKind.Refused, "Confirmação explícita ausente; nada foi alterado.");
+			return Result(TweakResultKind.Refused, "Explicit confirmation missing. Nothing was changed.");
 		}
 		if (!IsApplicable(def, out string reason))
 		{
-			return Result(TweakResultKind.Refused, reason ?? "Ajuste indisponível neste Windows.");
+			return Result(TweakResultKind.Refused, reason ?? "Tweak not available on this Windows.");
 		}
 		await _gate.WaitAsync(ct).ConfigureAwait(continueOnCapturedContext: false);
 		try
@@ -120,13 +120,13 @@ public sealed class TweakEngine
 			}
 			catch (Exception ex) when (IsRegistryError(ex))
 			{
-				string msg = "Não foi possível ler o estado atual com segurança (" + ex.GetType().Name + "); nada foi alterado.";
+				string msg = "Could not read the current state safely (" + ex.GetType().Name + "). Nothing was changed.";
 				await LogAsync("apply", def, Args(def, null), OperationResult.Failed, msg, null, restart: false, sw.Elapsed).ConfigureAwait(continueOnCapturedContext: false);
 				return Result(TweakResultKind.Failed, msg);
 			}
 			if (before.Select((ValueSnapshot s, int i) => Matches(def.Changes[i], s)).All((bool m) => m))
 			{
-				return Result(TweakResultKind.AlreadyApplied, "Este ajuste já está aplicado; nada foi alterado.");
+				return Result(TweakResultKind.AlreadyApplied, "This tweak is already applied. Nothing was changed.");
 			}
 			Dictionary<string, string> dictionary = new Dictionary<string, string>
 			{
@@ -155,9 +155,9 @@ public sealed class TweakEngine
 			catch (Exception ex2) when (IsRegistryError(ex2))
 			{
 				bool rolledBack = TryRollback(def, before, list);
-				string status = (rolledBack ? "Falhou; estado anterior restaurado" : "Falhou; estado parcial — verifique");
+				string status = (rolledBack ? "Failed. Previous state restored" : "Failed. Partial state, check it");
 				await _backups.CompleteAsync(backup.Id, new Dictionary<string, string>(), status, ct).ConfigureAwait(continueOnCapturedContext: false);
-				string msg = (rolledBack ? ("A aplicação falhou (" + ex2.GetType().Name + ") e o estado anterior foi restaurado.") : ("A aplicação falhou (" + ex2.GetType().Name + ") e a restauração automática também falhou: verifique o ajuste manualmente."));
+				string msg = (rolledBack ? ("Applying failed (" + ex2.GetType().Name + ") and the previous state was restored.") : ("Applying failed (" + ex2.GetType().Name + ") and the automatic restore also failed. Check the tweak manually."));
 				await LogAsync("apply", def, Args(def, null), OperationResult.Failed, msg, backup.Id, restart: false, sw.Elapsed).ConfigureAwait(continueOnCapturedContext: false);
 				return new TweakOutcome(TweakResultKind.Failed, msg, backup.Id, Verified: false, Array.Empty<string>());
 			}
@@ -180,15 +180,15 @@ public sealed class TweakEngine
 			{
 				dictionary2[$"reg.{l}.after"] = after[l].Encode();
 			}
-			await _backups.CompleteAsync(backup.Id, dictionary2, verified ? "Aplicado e verificado" : "Aplicado, verificação falhou", ct).ConfigureAwait(continueOnCapturedContext: false);
+			await _backups.CompleteAsync(backup.Id, dictionary2, verified ? "Applied and verified" : "Applied, verification failed", ct).ConfigureAwait(continueOnCapturedContext: false);
 			string text = def.Restart switch
 			{
-				RestartRequirement.SignOut => " Encerre a sessão do Windows e entre de novo para que a mudança tenha efeito.", 
-				RestartRequirement.Restart => " Reinicie o computador para que a mudança tenha efeito.", 
+				RestartRequirement.SignOut => " Sign out of Windows and sign in again for the change to take effect.", 
+				RestartRequirement.Restart => " Restart the computer for the change to take effect.", 
 				_ => string.Empty, 
 			};
-			string text2 = $"antes: [{string.Join("; ", before.Select((ValueSnapshot b) => b.Describe()))}] depois: [{string.Join("; ", after.Select((ValueSnapshot a) => a.Describe()))}]";
-			string message = (verified ? ("Ajuste aplicado e verificado." + text) : "O registro foi escrito, mas a leitura posterior não confirmou o novo valor.");
+			string text2 = $"before: [{string.Join("; ", before.Select((ValueSnapshot b) => b.Describe()))}] after: [{string.Join("; ", after.Select((ValueSnapshot a) => a.Describe()))}]";
+			string message = (verified ? ("Tweak applied and verified." + text) : "The registry was written, but reading it back did not confirm the new value.");
 			await LogAsync("apply", def, Args(def, null), (!verified) ? OperationResult.Failed : OperationResult.Success, message + " " + text2, backup.Id, def.Restart == RestartRequirement.Restart && verified, sw.Elapsed).ConfigureAwait(continueOnCapturedContext: false);
 			return new TweakOutcome((!verified) ? TweakResultKind.Failed : TweakResultKind.Success, message, backup.Id, verified, Array.Empty<string>());
 		}
@@ -202,7 +202,7 @@ public sealed class TweakEngine
 	{
 		if (!userConfirmed)
 		{
-			return Result(TweakResultKind.Refused, "Confirmação explícita ausente; nada foi alterado.");
+			return Result(TweakResultKind.Refused, "Explicit confirmation missing. Nothing was changed.");
 		}
 		await _gate.WaitAsync(ct).ConfigureAwait(continueOnCapturedContext: false);
 		try
@@ -211,27 +211,27 @@ public sealed class TweakEngine
 			BackupRecord rec = await _backups.GetAsync(backupId, ct).ConfigureAwait(continueOnCapturedContext: false);
 			if ((object)rec == null || rec.Operation != "tweak.apply")
 			{
-				return Result(TweakResultKind.Refused, "Backup de ajuste não encontrado.");
+				return Result(TweakResultKind.Refused, "Tweak backup not found.");
 			}
 			if (!rec.Before.TryGetValue("tweakId", out string value))
 			{
-				return Result(TweakResultKind.Refused, "Backup inválido: não identifica o ajuste.");
+				return Result(TweakResultKind.Refused, "Invalid backup: it does not identify the tweak.");
 			}
 			TweakDefinition def = TweakCatalog.Find(value);
 			if ((object)def == null)
 			{
-				return Result(TweakResultKind.Refused, "Este backup pertence a um ajuste que não existe mais no catálogo.");
+				return Result(TweakResultKind.Refused, "This backup belongs to a tweak that is no longer in the catalog.");
 			}
-			if (!rec.Status.StartsWith("Aplicado", StringComparison.Ordinal))
+			if (!rec.Status.StartsWith("Applied", StringComparison.Ordinal))
 			{
-				return Result(TweakResultKind.Refused, "Este backup está no estado \"" + rec.Status + "\" e não pode ser restaurado.");
+				return Result(TweakResultKind.Refused, "This backup is in the state \"" + rec.Status + "\" and cannot be restored.");
 			}
 			ValueSnapshot[] before = new ValueSnapshot[def.Changes.Count];
 			for (int i = 0; i < def.Changes.Count; i++)
 			{
 				if (!rec.Before.TryGetValue($"reg.{i}.path", out string value2) || value2 != def.Changes[i].KeyPath || !rec.Before.TryGetValue($"reg.{i}.name", out string value3) || value3 != def.Changes[i].ValueName || !rec.Before.TryGetValue($"reg.{i}.before", out string value4))
 				{
-					return Result(TweakResultKind.Refused, "O backup não corresponde ao catálogo de ajustes; nada foi alterado.");
+					return Result(TweakResultKind.Refused, "The backup does not match the tweak catalog. Nothing was changed.");
 				}
 				try
 				{
@@ -239,7 +239,7 @@ public sealed class TweakEngine
 				}
 				catch (FormatException)
 				{
-					return Result(TweakResultKind.Refused, "O backup contém um valor ilegível; nada foi alterado.");
+					return Result(TweakResultKind.Refused, "The backup contains an unreadable value. Nothing was changed.");
 				}
 			}
 			ValueSnapshot[] current;
@@ -249,7 +249,7 @@ public sealed class TweakEngine
 			}
 			catch (Exception ex2) when (IsRegistryError(ex2))
 			{
-				string msg = "Não foi possível ler o estado atual com segurança (" + ex2.GetType().Name + "); nada foi alterado.";
+				string msg = "Could not read the current state safely (" + ex2.GetType().Name + "). Nothing was changed.";
 				await LogAsync("restore", def, Args(def, before), OperationResult.Failed, msg, rec.Id, restart: false, sw.Elapsed).ConfigureAwait(continueOnCapturedContext: false);
 				return Result(TweakResultKind.Failed, msg);
 			}
@@ -261,13 +261,13 @@ public sealed class TweakEngine
 				{
 					if (after.TryGetValue($"reg.{j}.after", out var value5) && !Equal(ValueSnapshot.Decode(value5), current[j]))
 					{
-						conflicts.Add($"{def.Changes[j].ValueName}: o valor atual ({current[j].Describe()}) é diferente do que o VZN Booster aplicou ({ValueSnapshot.Decode(value5).Describe()}).");
+						conflicts.Add($"{def.Changes[j].ValueName}: the current value ({current[j].Describe()}) differs from what VZN Booster applied ({ValueSnapshot.Decode(value5).Describe()}).");
 					}
 				}
 			}
 			if (conflicts.Count > 0 && !overrideConflict)
 			{
-				return new TweakOutcome(TweakResultKind.Conflict, "O valor foi alterado depois da aplicação (por outro programa ou por você). Confirme novamente para sobrescrevê-lo com o estado anterior.", rec.Id, Verified: false, conflicts);
+				return new TweakOutcome(TweakResultKind.Conflict, "The value changed after it was applied (by another program or by you). Confirm again to overwrite it with the previous state.", rec.Id, Verified: false, conflicts);
 			}
 			Dictionary<string, string> dictionary = new Dictionary<string, string>(rec.After ?? new Dictionary<string, string>());
 			try
@@ -281,8 +281,8 @@ public sealed class TweakEngine
 			{
 				dictionary["restore.utc"] = DateTimeOffset.UtcNow.ToString("O");
 				dictionary["restore.verified"] = bool.FalseString;
-				await _backups.CompleteAsync(rec.Id, dictionary, "Reversão falhou; estado parcial — verifique", ct).ConfigureAwait(continueOnCapturedContext: false);
-				string msg = "A reversão falhou (" + ex3.GetType().Name + "); o ajuste pode estar parcialmente revertido. Verifique o estado atual.";
+				await _backups.CompleteAsync(rec.Id, dictionary, "Undo failed. Partial state, check it", ct).ConfigureAwait(continueOnCapturedContext: false);
+				string msg = "Undo failed (" + ex3.GetType().Name + "). The tweak may be partly undone. Check the current state.";
 				await LogAsync("restore", def, Args(def, before), OperationResult.Failed, msg, rec.Id, restart: false, sw.Elapsed).ConfigureAwait(continueOnCapturedContext: false);
 				return new TweakOutcome(TweakResultKind.Failed, msg, rec.Id, Verified: false, Array.Empty<string>());
 			}
@@ -297,9 +297,9 @@ public sealed class TweakEngine
 			}
 			dictionary["restore.utc"] = DateTimeOffset.UtcNow.ToString("O");
 			dictionary["restore.verified"] = verified.ToString();
-			await _backups.CompleteAsync(rec.Id, dictionary, verified ? "Revertido e verificado" : "Revertido, verificação falhou", ct).ConfigureAwait(continueOnCapturedContext: false);
-			string message = (verified ? "Ajuste revertido e verificado." : "O comando de reversão foi executado, mas a leitura posterior não confirmou o estado anterior.");
-			await LogAsync("restore", def, Args(def, before), (!verified) ? OperationResult.Failed : OperationResult.Success, message + " Estado restaurado: [" + string.Join("; ", before.Select((ValueSnapshot b) => b.Describe())) + "]", rec.Id, restart: false, sw.Elapsed).ConfigureAwait(continueOnCapturedContext: false);
+			await _backups.CompleteAsync(rec.Id, dictionary, verified ? "Undone and verified" : "Undone, verification failed", ct).ConfigureAwait(continueOnCapturedContext: false);
+			string message = (verified ? "Tweak undone and verified." : "The undo command ran, but reading it back did not confirm the previous state.");
+			await LogAsync("restore", def, Args(def, before), (!verified) ? OperationResult.Failed : OperationResult.Success, message + " Restored state: [" + string.Join("; ", before.Select((ValueSnapshot b) => b.Describe())) + "]", rec.Id, restart: false, sw.Elapsed).ConfigureAwait(continueOnCapturedContext: false);
 			int kind = ((!verified) ? 4 : 0);
 			string id = rec.Id;
 			bool verified2 = verified;

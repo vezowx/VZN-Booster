@@ -9,7 +9,7 @@ public sealed class CleanCategoryRow : ObservableObject
 {
 	private bool _isSelected;
 
-	private string _resultText = "Não analisada";
+	private string _resultText = "Not scanned";
 
 	private string _sizeText = string.Empty;
 
@@ -31,9 +31,9 @@ public sealed class CleanCategoryRow : ObservableObject
 
 	public string RiskText => Category.Risk switch
 	{
-		CleanRisk.Low => "Risco baixo", 
-		CleanRisk.Moderate => "Risco moderado", 
-		_ => "Avançado", 
+		CleanRisk.Low => "Low risk", 
+		CleanRisk.Moderate => "Moderate risk", 
+		_ => "Advanced", 
 	};
 
 	public int ItemCount { get; private set; }
@@ -85,7 +85,7 @@ public sealed class CleanCategoryRow : ObservableObject
 		List<string> list = new List<string>();
 		if (category.NeedsAdmin)
 		{
-			list.Add("Pode exigir administrador; itens protegidos serão ignorados.");
+			list.Add("Can require administrator rights. Protected items are skipped.");
 		}
 		if (category.NeedsAppClosed && category.AppHint != null)
 		{
@@ -107,12 +107,12 @@ public sealed class CleanCategoryRow : ObservableObject
 		TotalBytes = r.TotalBytes;
 		if (!r.RootsFound)
 		{
-			ResultText = "Não encontrada";
+			ResultText = "Not found";
 			SizeText = string.Empty;
 			return;
 		}
-		ResultText = $"{r.ItemCount} item(ns)" + ((r.SkippedCount > 0) ? $" — {r.SkippedCount} não puderam ser lidos" : "");
-		SizeText = ByteFormatter.Format(r.TotalBytes) + " (estimativa)";
+		ResultText = $"{r.ItemCount} item(ns)" + ((r.SkippedCount > 0) ? $", {r.SkippedCount} could not be read" : "");
+		SizeText = ByteFormatter.Format(r.TotalBytes) + " (estimate)";
 	}
 
 	public void ResetScan(string message)

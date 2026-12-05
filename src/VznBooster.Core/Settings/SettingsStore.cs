@@ -37,15 +37,15 @@ public sealed class SettingsStore
 			{
 				return appSettings.Normalize();
 			}
-			LastLoadWarning = "O arquivo de configurações estava vazio; os padrões foram usados.";
+			LastLoadWarning = "The settings file was empty. Defaults were used.";
 		}
 		catch (JsonException)
 		{
-			LastLoadWarning = "O arquivo de configurações estava corrompido; os padrões foram usados.";
+			LastLoadWarning = "The settings file was corrupted. Defaults were used.";
 		}
 		catch (Exception ex2) when (((ex2 is IOException || ex2 is UnauthorizedAccessException) ? 1 : 0) != 0)
 		{
-			LastLoadWarning = "Não foi possível ler o arquivo de configurações; os padrões foram usados.";
+			LastLoadWarning = "Could not read the settings file. Defaults were used.";
 		}
 		return AppSettings.Default;
 	}

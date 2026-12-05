@@ -206,7 +206,7 @@ public class TweakEngineTests
 
         var b = (await r.Backups.ListAsync()).Single();
         Assert.Equal(o.BackupId, b.Id);
-        Assert.Equal("Aplicado e verificado", b.Status);
+        Assert.Equal("Applied and verified", b.Status);
         Assert.Equal("DWord|1", b.Before["reg.0.before"]);
         Assert.Equal("DWord|0", b.After!["reg.0.after"]);
 
@@ -215,7 +215,7 @@ public class TweakEngineTests
         Assert.Equal("tweak.apply:" + Dvr, entry.Operation);
         Assert.Equal(OperationResult.Success, entry.Result);
         Assert.Equal(b.Id, entry.BackupId);
-        Assert.Contains("antes:", entry.StdOut);
+        Assert.Contains("before:", entry.StdOut);
     }
 
     [Fact]
@@ -235,7 +235,7 @@ public class TweakEngineTests
         using var r = new Rig();
         var o = await r.Engine.ApplyAsync(Anim, true);
         Assert.Equal(TweakResultKind.Success, o.Kind);
-        Assert.Contains("Encerre a sessão", o.Message);
+        Assert.Contains("Sign out", o.Message);
     }
 
     [Fact]
@@ -247,7 +247,7 @@ public class TweakEngineTests
         var o = await r.Engine.ApplyAsync(Dvr, true);
         Assert.Equal(TweakResultKind.Failed, o.Kind);
         Assert.False(o.Verified);
-        Assert.Equal("Aplicado, verificação falhou", (await r.Backups.ListAsync()).Single().Status);
+        Assert.Equal("Applied, verification failed", (await r.Backups.ListAsync()).Single().Status);
         Assert.Equal(OperationResult.Failed, r.Log.Entries.Single().Result);
     }
 
@@ -261,10 +261,10 @@ public class TweakEngineTests
         var o = await r.Engine.ApplyAsync(Dvr, true);
 
         Assert.Equal(TweakResultKind.Failed, o.Kind);
-        Assert.Contains("restaurado", o.Message);
+        Assert.Contains("restored", o.Message);
         Assert.Equal("1", r.Reg.Values[(@"System\GameConfigStore", "GameDVR_Enabled")].Value);
         Assert.Equal("1", r.Reg.Values[(@"Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled")].Value);
-        Assert.Equal("Falhou; estado anterior restaurado", (await r.Backups.ListAsync()).Single().Status);
+        Assert.Equal("Failed. Previous state restored", (await r.Backups.ListAsync()).Single().Status);
         Assert.Equal(OperationResult.Failed, r.Log.Entries.Single().Result);
     }
 
@@ -284,7 +284,7 @@ public class TweakEngineTests
         Assert.True(o.Verified);
         Assert.Equal((RegKind.String, "1"), r.Reg.Values[(@"Control Panel\Desktop\WindowMetrics", "MinAnimate")]);
         var b = (await r.Backups.ListAsync()).Single();
-        Assert.Equal("Revertido e verificado", b.Status);
+        Assert.Equal("Undone and verified", b.Status);
         Assert.Equal("tweak.restore:" + Anim, r.Log.Entries.Last().Operation);
     }
 
@@ -313,7 +313,7 @@ public class TweakEngineTests
         Assert.Equal(TweakResultKind.Conflict, conflict.Kind);
         Assert.Contains(conflict.Conflicts, c => c.Contains("GameDVR_Enabled"));
         Assert.Equal("0", r.Reg.Values[(@"Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled")].Value);   // nada foi revertido
-        Assert.Equal("Aplicado e verificado", (await r.Backups.ListAsync()).Single().Status);
+        Assert.Equal("Applied and verified", (await r.Backups.ListAsync()).Single().Status);
 
         var forced = await r.Engine.RestoreAsync(applied.BackupId!, true, overrideConflict: true);
         Assert.Equal(TweakResultKind.Success, forced.Kind);
@@ -331,7 +331,7 @@ public class TweakEngineTests
         var o = await r.Engine.RestoreAsync(applied.BackupId!, true);
 
         Assert.Equal(TweakResultKind.Failed, o.Kind);
-        Assert.Equal("Reversão falhou; estado parcial — verifique", (await r.Backups.ListAsync()).Single().Status);
+        Assert.Equal("Undo failed. Partial state, check it", (await r.Backups.ListAsync()).Single().Status);
         Assert.Equal(OperationResult.Failed, r.Log.Entries.Last().Result);
     }
 
@@ -370,7 +370,7 @@ public class TweakEngineTests
             ["reg.1.before"] = "DWord|1"
         };
         var fake = await r.Backups.CreateAsync(TweakEngine.BackupOperation, data, "x");
-        await r.Backups.CompleteAsync(fake.Id, new Dictionary<string, string>(), "Aplicado e verificado");
+        await r.Backups.CompleteAsync(fake.Id, new Dictionary<string, string>(), "Applied and verified");
 
         var o = await r.Engine.RestoreAsync(fake.Id, true);
 

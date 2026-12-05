@@ -37,10 +37,10 @@
   <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="32,28,32,24">
       <TextBlock Text="Tweaker" Style="{StaticResource PageTitle}" />
-      <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,20" Text="Ajustes do Windows um a um, com explicação, risco, backup e reversão. Nada é aplicado ao abrir, selecionar ou escolher um perfil: só depois da sua confirmação." />
+      <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,20" Text="Windows tweaks one at a time, with explanation, risk, backup and undo. Nothing is applied when you open the page, select a tweak or pick a profile. Changes happen only after you confirm." />
       <Border Style="{StaticResource Card}">
         <StackPanel>
-          <TextBlock Text="Perfis" Style="{StaticResource SectionTitle}" />
+          <TextBlock Text="Profiles" Style="{StaticResource SectionTitle}" />
           <TextBlock Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,5,0,0" Text="{Binding HardwareSummary}" />
           <ItemsControl Margin="0,10,0,0" ItemsSource="{Binding Profiles}">
             <ItemsControl.ItemsPanel>
@@ -56,14 +56,14 @@
           </ItemsControl>
           <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,0" Text="{Binding ProfileInfo}" />
           <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
-            <Button Content="Aplicar selecionados" Style="{StaticResource PrimaryButton}" Command="{Binding ApplySelectedCommand}" />
-            <Button Content="Atualizar estados" Style="{StaticResource SecondaryButton}" Command="{Binding RefreshCommand}" />
+            <Button Content="Apply selected" Style="{StaticResource PrimaryButton}" Command="{Binding ApplySelectedCommand}" />
+            <Button Content="Refresh states" Style="{StaticResource SecondaryButton}" Command="{Binding RefreshCommand}" />
           </StackPanel>
         </StackPanel>
       </Border>
       <Border Style="{StaticResource Card}" Visibility="{Binding HasLastResult, Converter={StaticResource BoolToVis}}">
         <StackPanel>
-          <TextBlock Text="Último resultado" Style="{StaticResource SectionTitle}" />
+          <TextBlock Text="Last result" Style="{StaticResource SectionTitle}" />
           <TextBlock TextWrapping="Wrap" Margin="0,8,0,0" Text="{Binding LastResult}" />
         </StackPanel>
       </Border>
@@ -92,25 +92,25 @@
                             <TextBlock Style="{StaticResource Muted}" FontSize="12" Margin="28,4,0,0" Text="{Binding CurrentText}" />
                             <TextBlock Foreground="{StaticResource WarnBrush}" TextWrapping="Wrap" Margin="28,4,0,0" Text="{Binding NotApplicableReason}" Visibility="{Binding HasNotApplicableReason, Converter={StaticResource BoolToVis}}" />
                             <TextBlock Foreground="{StaticResource WarnBrush}" TextWrapping="Wrap" FontSize="12" Margin="28,4,0,0" Text="{Binding RestoreHint}" Visibility="{Binding HasRestoreHint, Converter={StaticResource BoolToVis}}" />
-                            <Button Content="Detalhes e riscos" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="28,10,0,0" Padding="12,5" Command="{Binding ToggleDetailsCommand}" />
+                            <Button Content="Details and risks" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="28,10,0,0" Padding="12,5" Command="{Binding ToggleDetailsCommand}" />
                             <StackPanel Margin="28,10,0,0" Visibility="{Binding IsExpanded, Converter={StaticResource BoolToVis}}">
                               <TextBlock Style="{StaticResource Muted}" Margin="0,0,0,6">
-                                <Run Text="Funcionamento: " Foreground="{StaticResource TextBrush}" />
+                                <Run Text="How it works: " Foreground="{StaticResource TextBrush}" />
                                 <Run Text="{Binding Technical, Mode=OneWay}" />
                               </TextBlock>
                               <TextBlock Style="{StaticResource Muted}" Margin="0,0,0,6">
-                                <Run Text="Objetivo: " Foreground="{StaticResource TextBrush}" />
+                                <Run Text="Goal: " Foreground="{StaticResource TextBrush}" />
                                 <Run Text="{Binding Goal, Mode=OneWay}" />
                               </TextBlock>
                               <TextBlock Style="{StaticResource Muted}" Margin="0,0,0,6">
-                                <Run Text="Benefício esperado: " Foreground="{StaticResource TextBrush}" />
+                                <Run Text="Expected benefit: " Foreground="{StaticResource TextBrush}" />
                                 <Run Text="{Binding ExpectedBenefit, Mode=OneWay}" /> <Run Text=" (" /><Run Text="{Binding BenefitText, Mode=OneWay}" /><Run Text=")" /></TextBlock>
                               <TextBlock Style="{StaticResource Muted}" Margin="0,0,0,6">
-                                <Run Text="Útil quando: " Foreground="{StaticResource TextBrush}" />
+                                <Run Text="Useful when: " Foreground="{StaticResource TextBrush}" />
                                 <Run Text="{Binding UsefulWhen, Mode=OneWay}" />
                               </TextBlock>
                               <TextBlock Style="{StaticResource Muted}" Margin="0,0,0,6">
-                                <Run Text="Possíveis efeitos negativos: " Foreground="{StaticResource ErrorBrush}" />
+                                <Run Text="Possible drawbacks: " Foreground="{StaticResource ErrorBrush}" />
                                 <Run Text="{Binding SideEffects, Mode=OneWay}" />
                               </TextBlock>
                               <TextBlock Style="{StaticResource Muted}" Margin="0,0,0,6" Text="{Binding RestartText}" />
@@ -120,7 +120,7 @@
                             </StackPanel>
                           </StackPanel>
                           <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Top" HorizontalAlignment="Right">
-                            <CheckBox Style="{StaticResource ToggleSwitch}" Content="Ativo" VerticalAlignment="Center" IsChecked="{Binding IsToggleOn, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsToggleEnabled}" />
+                            <CheckBox Style="{StaticResource ToggleSwitch}" Content="Active" VerticalAlignment="Center" IsChecked="{Binding IsToggleOn, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsToggleEnabled}" />
                           </StackPanel>
                         </Grid>
                       </Border>
@@ -134,19 +134,19 @@
       </ItemsControl>
       <Border Style="{StaticResource Card}">
         <StackPanel>
-          <TextBlock Text="Recursos avançados" Style="{StaticResource SectionTitle}" />
-          <TextBlock Text="Energia, rede/DNS e inicialização já estão disponíveis nas telas especializadas. Use os atalhos abaixo." Style="{StaticResource Muted}" FontSize="12" Margin="0,4,0,10" TextWrapping="Wrap" />
+          <TextBlock Text="Advanced features" Style="{StaticResource SectionTitle}" />
+          <TextBlock Text="Power, network and DNS, and startup are on their own pages. Use the shortcuts below." Style="{StaticResource Muted}" FontSize="12" Margin="0,4,0,10" TextWrapping="Wrap" />
           <WrapPanel>
-            <Button Content="Energia e desempenho" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" Command="{Binding OpenPerformanceCommand}" />
-            <Button Content="Rede e DNS" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" Command="{Binding OpenNetworkCommand}" />
-            <Button Content="Inicialização" Style="{StaticResource SecondaryButton}" Margin="0,0,0,8" Command="{Binding OpenStartupCommand}" />
+            <Button Content="Power and performance" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" Command="{Binding OpenPerformanceCommand}" />
+            <Button Content="Network and DNS" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" Command="{Binding OpenNetworkCommand}" />
+            <Button Content="Startup" Style="{StaticResource SecondaryButton}" Margin="0,0,0,8" Command="{Binding OpenStartupCommand}" />
           </WrapPanel>
         </StackPanel>
       </Border>
       <Border Style="{StaticResource Card}">
         <StackPanel>
-          <TextBlock Text="Serviços para jogos" Style="{StaticResource SectionTitle}" />
-          <TextBlock Text="Controle temporário de serviços não essenciais. Exige administrador. Parar não desativa a inicialização; Iniciar reverte imediatamente e reiniciar o PC também restaura o comportamento configurado." Style="{StaticResource Muted}" FontSize="12" Margin="0,4,0,4" TextWrapping="Wrap" />
+          <TextBlock Text="Gaming services" Style="{StaticResource SectionTitle}" />
+          <TextBlock Text="Temporary control of non-essential services. Requires administrator rights. Stop does not change the startup type. Start undoes it right away, and restarting the PC also restores the configured behavior." Style="{StaticResource Muted}" FontSize="12" Margin="0,4,0,4" TextWrapping="Wrap" />
           <ItemsControl ItemsSource="{Binding ServiceCards}">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
@@ -165,8 +165,8 @@
                       <TextBlock Foreground="{StaticResource WarnBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" Text="{Binding SideEffect}" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
-                      <Button Content="Parar" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" Command="{Binding StopCommand}" />
-                      <Button Content="Iniciar" Style="{StaticResource PrimaryButton}" Command="{Binding StartCommand}" />
+                      <Button Content="Stop" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" Command="{Binding StopCommand}" />
+                      <Button Content="Start" Style="{StaticResource PrimaryButton}" Command="{Binding StartCommand}" />
                     </StackPanel>
                   </Grid>
                 </Border>
@@ -177,8 +177,8 @@
       </Border>
       <Border Style="{StaticResource Card}">
         <StackPanel>
-          <TextBlock Text="O que o Tweaker não faz" Style="{StaticResource SectionTitle}" />
-          <TextBlock Style="{StaticResource Muted}" Margin="0,8,0,0" Text="Não desativa Defender, firewall, atualizações nem serviços, não aplica pacotes de debloat e não altera BIOS, tensão ou overclock. Cada ajuste altera só os valores descritos nele." />
+          <TextBlock Text="What the Tweaker does not do" Style="{StaticResource SectionTitle}" />
+          <TextBlock Style="{StaticResource Muted}" Margin="0,8,0,0" Text="It does not turn off Defender, the firewall, updates or services, does not apply debloat packs, and does not change BIOS, voltage or overclocking. Each tweak changes only the values it describes." />
         </StackPanel>
       </Border>
     </StackPanel>

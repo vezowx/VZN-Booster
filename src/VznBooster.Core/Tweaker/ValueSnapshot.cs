@@ -27,7 +27,7 @@ public sealed record ValueSnapshot(bool Exists, RegKind? Kind, string? Value)
 		int num = text.IndexOf('|');
 		if (num <= 0 || !Enum.TryParse<RegKind>(text.Substring(0, num), out var result) || !Enum.IsDefined(result))
 		{
-			throw new FormatException("Valor de backup inválido.");
+			throw new FormatException("Invalid backup value.");
 		}
 		RegKind? kind = result;
 		int num2 = num + 1;
@@ -51,7 +51,7 @@ public sealed record ValueSnapshot(bool Exists, RegKind? Kind, string? Value)
 		}
 		else
 		{
-			obj = "não definido";
+			obj = "not set";
 		}
 		return (string)obj;
 	}

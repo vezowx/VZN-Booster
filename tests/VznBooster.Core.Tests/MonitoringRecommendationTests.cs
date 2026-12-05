@@ -76,7 +76,7 @@ public class RecommendationEngineTests
         var r = Assert.Single(recs);
         Assert.Equal("memory.high", r.Id);
         Assert.Null(r.TargetSection);
-        Assert.Contains("não encerra", r.Risk);
+        Assert.Contains("never ends", r.Risk);
     }
 
     [Fact]

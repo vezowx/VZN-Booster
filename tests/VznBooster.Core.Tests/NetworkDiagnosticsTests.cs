@@ -103,7 +103,7 @@ public class VpnProxyDetectorTests
         var f = Assert.Single(r.Findings);
         Assert.Equal(VpnProxyCategory.VpnConnectedLikely, f.Category);
         Assert.Contains("WireGuard", f.Detail);
-        Assert.Contains("não confirma", f.Detail);
+        Assert.Contains("does not confirm", f.Detail);
         Assert.True(r.VpnLikely);
     }
 
@@ -201,7 +201,7 @@ public class NetworkEvaluationTests
     {
         var l = NetworkDiagnosticService.Evaluate(NetTestKit.Snapshot(gateway: NetTestKit.Stats(3, 3, 3), dns: NetTestKit.Stats(150, 160, 170)));
         var f = Find(l, "dns-slow")!;
-        Assert.Contains("Comparar DNS", f.Evidence);
+        Assert.Contains("Compare DNS", f.Evidence);
         Assert.Empty(f.SuggestedFixIds);
     }
 
@@ -220,7 +220,7 @@ public class NetworkEvaluationTests
         });
         var l = NetworkDiagnosticService.Evaluate(NetTestKit.Snapshot(gateway: NetTestKit.Stats(3, 3, 3), dns: NetTestKit.Stats(20, 20, 20), vpn: vpn));
         Assert.Equal(FindingSeverity.Info, Find(l, "vpn")!.Severity);
-        Assert.Contains("caminho pela VPN", Find(l, "vpn")!.Evidence);
+        Assert.Contains("path through the VPN", Find(l, "vpn")!.Evidence);
         Assert.Equal(FindingSeverity.Info, Find(l, "proxy")!.Severity);
     }
 }
@@ -297,7 +297,7 @@ public class NetworkCaptureAndFixTests
         Assert.NotNull(o.Before);
         Assert.NotNull(o.After);
         Assert.Contains("→", o.Summary);
-        Assert.Contains("não prova melhora", o.Summary);
+        Assert.Contains("does not prove an improvement", o.Summary);
         Assert.Equal(1, rig.Runner.Calls);
     }
 
@@ -310,7 +310,7 @@ public class NetworkCaptureAndFixTests
         Assert.True(o.Entry.RestartRequired);
         Assert.Null(o.Before);
         Assert.Null(o.After);
-        Assert.Contains("REINICIAR", o.Summary);
+        Assert.Contains("RESTART", o.Summary);
         Assert.Equal(0, rig.Ping.Calls);
     }
 
@@ -320,7 +320,7 @@ public class NetworkCaptureAndFixTests
         var rig = new Rig(elevated: false);
         var o = await rig.Fixes.ApplyAsync("net.dhcp-renew", true);
         Assert.Equal(OperationResult.Refused, o.Entry.Result);
-        Assert.Contains("administrador", o.Summary);
+        Assert.Contains("administrator", o.Summary);
         Assert.Null(o.After);
         Assert.Equal(0, rig.Runner.Calls);
     }
@@ -344,7 +344,7 @@ public class NetworkCaptureAndFixTests
         var o = await rig.Fixes.ApplyAsync("net.dns-flush", true);
         Assert.Equal(OperationResult.Failed, o.Entry.Result);
         Assert.Null(o.After);
-        Assert.Contains("não foi concluído", o.Summary);
+        Assert.Contains("did not complete", o.Summary);
     }
 
     [Fact]
@@ -356,6 +356,6 @@ public class NetworkCaptureAndFixTests
     {
         var vpnOn = new VpnProxyReport(new[] { new VpnProxyFinding(VpnProxyCategory.VpnConnectedLikely, "x") });
         var text = NetworkFixService.Compare(NetTestKit.Snapshot(gateway: NetTestKit.Stats(3, 3)), NetTestKit.Snapshot(gateway: NetTestKit.Stats(3, 3), vpn: vpnOn));
-        Assert.Contains("VPN mudou", text);
+        Assert.Contains("VPN signal changed", text);
     }
 }

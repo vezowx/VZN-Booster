@@ -16,9 +16,9 @@ public class LogFilterAndExportTests
     private static List<OperationLogEntry> Sample() => new()
     {
         E("Cleaner", "cleaner.temp.user", OperationResult.Success, Now.AddHours(-1), "removidos=3"),
-        E("Rede", "net.dns-flush", OperationResult.Refused, Now.AddDays(-2), null, "Requer privilégios de administrador"),
+        E("Network", "net.dns-flush", OperationResult.Refused, Now.AddDays(-2), null, "Requer privilégios de administrador"),
         E("Tweaker", "tweak.apply:ui.transparency", OperationResult.Failed, Now.AddDays(-10), "falha", null, new[] { "HKCU\\Software\\X\\Y = 0" }),
-        E("Rede", "net.info", OperationResult.Success, Now.AddDays(-40), "ok"),
+        E("Network", "net.info", OperationResult.Success, Now.AddDays(-40), "ok"),
     };
 
     [Fact]
@@ -26,13 +26,13 @@ public class LogFilterAndExportTests
     {
         var all = Sample();
         Assert.Equal(2, new LogFilter(Result: OperationResult.Success).Apply(all).Count());
-        Assert.Equal(2, new LogFilter(Category: "rede").Apply(all).Count());
+        Assert.Equal(2, new LogFilter(Category: "network").Apply(all).Count());
         Assert.Equal(2, new LogFilter(SinceUtc: Now.AddDays(-7)).Apply(all).Count());
-        Assert.Single(new LogFilter(Category: "Rede", Result: OperationResult.Success).Apply(all));
+        Assert.Single(new LogFilter(Category: "Network", Result: OperationResult.Success).Apply(all));
         Assert.Single(new LogFilter(Text: "administrador").Apply(all));          // busca no erro
         Assert.Single(new LogFilter(Text: "ui.transparency").Apply(all));        // busca na operação
         Assert.Single(new LogFilter(Text: "Software\\X").Apply(all));            // busca nos parâmetros
-        Assert.Single(new LogFilter(Text: "recusada").Apply(all));              // resultado em português
+        Assert.Single(new LogFilter(Text: "refused").Apply(all));              // localized result text
         Assert.Equal(4, new LogFilter().Apply(all).Count());
     }
 
@@ -46,8 +46,8 @@ public class LogFilterAndExportTests
 
         Assert.DoesNotContain("vezowx", text);
         Assert.DoesNotContain("DESKTOP-ABC123", text);
-        Assert.Contains("ocultados", text);
-        Assert.Contains("[dados sensíveis ocultados neste registro]", text);
+        Assert.Contains("hidden", text);
+        Assert.Contains("[sensitive data hidden in this entry]", text);
     }
 
     [Fact]
@@ -56,13 +56,13 @@ public class LogFilterAndExportTests
         var e = E("Cleaner", "cleaner.x", OperationResult.Success, Now, @"C:\Users\vezowx\a.tmp");
         var text = LogExporter.ToText(new[] { e }, Now, includePersonal: true, userName: "vezowx", machineName: "PC");
         Assert.Contains("vezowx", text);
-        Assert.Contains("INCLUÍDOS", text);
+        Assert.Contains("INCLUDED", text);
     }
 
     [Fact]
     public void Exportacao_tambem_oculta_segredos_e_ip_que_escaparam_da_gravacao()
     {
-        var e = E("Rede", "x", OperationResult.Success, Now, "gateway 192.168.0.1 senha=abc123");
+        var e = E("Network", "x", OperationResult.Success, Now, "gateway 192.168.0.1 senha=abc123");
         var text = LogExporter.ToText(new[] { e }, Now, false);
         Assert.DoesNotContain("abc123", text);
         Assert.DoesNotContain("192.168.0.1", text);

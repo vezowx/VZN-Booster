@@ -1,164 +1,16 @@
-using System;
-using System.Collections;
-using System.Collections.Generic;
-using System.Diagnostics;
-using System.Linq;
-using System.Runtime.CompilerServices;
 using LibreHardwareMonitor.Hardware;
 
 namespace VznBooster.Core.Hardware;
 
-public sealed class LibreHardwareMonitorSensorReader : ISensorReader, IDisposable
+/// <summary>
+/// Reads live sensors through LibreHardwareMonitor. Sensor names differ between vendors and drivers, so every
+/// lookup has fallbacks and a missing sensor is reported as null, never as an estimate.
+/// Calls are serialized: LibreHardwareMonitor is not thread-safe.
+/// </summary>
+public sealed class LibreHardwareMonitorSensorReader : ISensorReader
 {
-	[CompilerGenerated]
-	private sealed class _003CFlattenSensors_003Ed__7 : IEnumerable<ISensor>, IEnumerable, IEnumerator<ISensor>, IEnumerator, IDisposable
-	{
-		private int _003C_003E1__state;
-
-		private ISensor _003C_003E2__current;
-
-		private int _003C_003El__initialThreadId;
-
-		private IHardware hw;
-
-		public IHardware _003C_003E3__hw;
-
-		private ISensor[] _003C_003E7__wrap1;
-
-		private int _003C_003E7__wrap2;
-
-		private IHardware[] _003C_003E7__wrap3;
-
-		private int _003C_003E7__wrap4;
-
-		ISensor IEnumerator<ISensor>.Current
-		{
-			[DebuggerHidden]
-			get
-			{
-				return _003C_003E2__current;
-			}
-		}
-
-		object IEnumerator.Current
-		{
-			[DebuggerHidden]
-			get
-			{
-				return _003C_003E2__current;
-			}
-		}
-
-		[DebuggerHidden]
-		public _003CFlattenSensors_003Ed__7(int _003C_003E1__state)
-		{
-			this._003C_003E1__state = _003C_003E1__state;
-			_003C_003El__initialThreadId = Environment.CurrentManagedThreadId;
-		}
-
-		[DebuggerHidden]
-		void IDisposable.Dispose()
-		{
-			_003C_003E7__wrap1 = null;
-			_003C_003E7__wrap3 = null;
-			_003C_003E1__state = -2;
-		}
-
-		private bool MoveNext()
-		{
-			switch (_003C_003E1__state)
-			{
-			default:
-				return false;
-			case 0:
-				_003C_003E1__state = -1;
-				_003C_003E7__wrap1 = hw.Sensors;
-				_003C_003E7__wrap2 = 0;
-				goto IL_006f;
-			case 1:
-				_003C_003E1__state = -1;
-				_003C_003E7__wrap2++;
-				goto IL_006f;
-			case 2:
-				{
-					_003C_003E1__state = -1;
-					_003C_003E7__wrap4++;
-					goto IL_00ff;
-				}
-				IL_006f:
-				if (_003C_003E7__wrap2 < _003C_003E7__wrap1.Length)
-				{
-					ISensor sensor = _003C_003E7__wrap1[_003C_003E7__wrap2];
-					_003C_003E2__current = sensor;
-					_003C_003E1__state = 1;
-					return true;
-				}
-				_003C_003E7__wrap1 = null;
-				_003C_003E7__wrap3 = hw.SubHardware;
-				_003C_003E7__wrap2 = 0;
-				goto IL_0124;
-				IL_0124:
-				if (_003C_003E7__wrap2 < _003C_003E7__wrap3.Length)
-				{
-					IHardware hardware = _003C_003E7__wrap3[_003C_003E7__wrap2];
-					hardware.Update();
-					_003C_003E7__wrap1 = hardware.Sensors;
-					_003C_003E7__wrap4 = 0;
-					goto IL_00ff;
-				}
-				_003C_003E7__wrap3 = null;
-				return false;
-				IL_00ff:
-				if (_003C_003E7__wrap4 < _003C_003E7__wrap1.Length)
-				{
-					ISensor sensor2 = _003C_003E7__wrap1[_003C_003E7__wrap4];
-					_003C_003E2__current = sensor2;
-					_003C_003E1__state = 2;
-					return true;
-				}
-				_003C_003E7__wrap1 = null;
-				_003C_003E7__wrap2++;
-				goto IL_0124;
-			}
-		}
-
-		bool IEnumerator.MoveNext()
-		{
-			//ILSpy generated this explicit interface implementation from .override directive in MoveNext
-			return this.MoveNext();
-		}
-
-		[DebuggerHidden]
-		void IEnumerator.Reset()
-		{
-			throw new NotSupportedException();
-		}
-
-		[DebuggerHidden]
-		IEnumerator<ISensor> IEnumerable<ISensor>.GetEnumerator()
-		{
-			_003CFlattenSensors_003Ed__7 _003CFlattenSensors_003Ed__;
-			if (_003C_003E1__state == -2 && _003C_003El__initialThreadId == Environment.CurrentManagedThreadId)
-			{
-				_003C_003E1__state = 0;
-				_003CFlattenSensors_003Ed__ = this;
-			}
-			else
-			{
-				_003CFlattenSensors_003Ed__ = new _003CFlattenSensors_003Ed__7(0);
-			}
-			_003CFlattenSensors_003Ed__.hw = _003C_003E3__hw;
-			return _003CFlattenSensors_003Ed__;
-		}
-
-		[DebuggerHidden]
-		IEnumerator IEnumerable.GetEnumerator()
-		{
-			return ((IEnumerable<ISensor>)this).GetEnumerator();
-		}
-	}
-
-	private readonly Computer? _computer;
+	private readonly object _gate = new();
+	private Computer? _computer;
 
 	public bool IsAvailable { get; }
 
@@ -179,6 +31,7 @@ public sealed class LibreHardwareMonitorSensorReader : ISensorReader, IDisposabl
 		}
 		catch (Exception)
 		{
+			// The driver can fail to load (no admin rights, blocked driver, virtual machine). Sensors stay unavailable.
 			_computer = null;
 			IsAvailable = false;
 		}
@@ -186,155 +39,154 @@ public sealed class LibreHardwareMonitorSensorReader : ISensorReader, IDisposabl
 
 	public SensorSnapshot Read()
 	{
-		if (_computer == null)
+		lock (_gate)
 		{
-			return SensorSnapshot.Empty;
-		}
-		try
-		{
-			return ReadCore(_computer);
-		}
-		catch (Exception)
-		{
-			return SensorSnapshot.Empty;
+			if (_computer is null)
+			{
+				return SensorSnapshot.Empty;
+			}
+			try
+			{
+				return ReadCore(_computer);
+			}
+			catch (Exception)
+			{
+				// A sensor that disappears mid-read (driver reset, device removed) must not break monitoring.
+				return SensorSnapshot.Empty;
+			}
 		}
 	}
 
 	private static SensorSnapshot ReadCore(Computer computer)
 	{
-		double? cpuTempC = null;
-		double? cpuLoadPercent = null;
-		double? cpuPackagePowerW = null;
-		double? cpuMaxCoreClockMhz = null;
-		double? memoryUsedGb = null;
-		double? memoryLoadPercent = null;
-		List<GpuSensorSnapshot> list = new List<GpuSensorSnapshot>();
-		List<StorageSensorSnapshot> list2 = new List<StorageSensorSnapshot>();
-		foreach (IHardware item in computer.Hardware)
+		double? cpuTemp = null, cpuLoad = null, cpuPower = null, cpuMaxClock = null;
+		double? memUsedGb = null, memLoad = null;
+		var gpus = new List<GpuSensorSnapshot>();
+		var storage = new List<StorageSensorSnapshot>();
+
+		foreach (IHardware hw in computer.Hardware)
 		{
-			item.Update();
-			List<ISensor> list3 = FlattenSensors(item).ToList();
-			string name;
-			double? tempC2;
-			double? loadPercent;
-			double? coreClockMhz;
-			double? memoryUsedMb;
-			double? memoryTotalMb;
-			switch (item.HardwareType)
+			UpdateTree(hw);
+			var sensors = FlattenSensors(hw).ToList();
+			switch (hw.HardwareType)
 			{
-			case HardwareType.Cpu:
-				cpuTempC = FindTemp(list3, "CPU Package") ?? FindTemp(list3, "Core (Tctl/Tdie)") ?? MaxTemp(list3, "CPU Core");
-				cpuLoadPercent = FindLoad(list3, "CPU Total");
-				cpuPackagePowerW = FindPower(list3, "CPU Package") ?? FindPower(list3, "Package");
-				cpuMaxCoreClockMhz = (from v in list3.Where((ISensor s) => s.SensorType == SensorType.Clock && s.Name.StartsWith("CPU Core", StringComparison.OrdinalIgnoreCase)).Select((Func<ISensor, double?>)((ISensor s) => s.Value))
-					where v.HasValue && v.GetValueOrDefault() > 0.0
-					select v).DefaultIfEmpty().Max();
-				break;
-			case HardwareType.GpuNvidia:
-			case HardwareType.GpuAmd:
-			case HardwareType.GpuIntel:
-			{
-				double? num = FindData(list3, "GPU Memory Used");
-				double? num2 = FindData(list3, "GPU Memory Free");
-				name = item.Name;
-				tempC2 = FindTemp(list3, "GPU Core") ?? MaxTemp(list3, "GPU");
-				loadPercent = FindLoad(list3, "GPU Core");
-				coreClockMhz = FindClock(list3, "GPU Core");
-				memoryUsedMb = num;
-				if (num.HasValue)
+				case HardwareType.Cpu:
+					// Intel: "CPU Package". AMD Zen: "Core (Tctl/Tdie)" or "CPU Package" depending on the version.
+					cpuTemp = Find(sensors, SensorType.Temperature, "CPU Package")
+						?? Find(sensors, SensorType.Temperature, "Core (Tctl/Tdie)")
+						?? Max(sensors, SensorType.Temperature, "CPU Core")
+						?? Max(sensors, SensorType.Temperature, "Core");
+					cpuLoad = Find(sensors, SensorType.Load, "CPU Total");
+					cpuPower = Find(sensors, SensorType.Power, "CPU Package") ?? Find(sensors, SensorType.Power, "Package");
+					cpuMaxClock = Max(sensors, SensorType.Clock, "CPU Core") ?? Max(sensors, SensorType.Clock, "Core");
+					break;
+
+				case HardwareType.GpuNvidia:
+				case HardwareType.GpuAmd:
+				case HardwareType.GpuIntel:
 				{
-					double valueOrDefault = num.GetValueOrDefault();
-					if (num2.HasValue)
+					double? used = FindData(sensors, "GPU Memory Used") ?? FindData(sensors, "D3D Dedicated Memory Used");
+					double? total = FindData(sensors, "GPU Memory Total");
+					if (total is null && used is not null && FindData(sensors, "GPU Memory Free") is { } free)
 					{
-						double valueOrDefault2 = num2.GetValueOrDefault();
-						memoryTotalMb = valueOrDefault + valueOrDefault2;
-						goto IL_0235;
+						total = used + free;
 					}
-				}
-				memoryTotalMb = null;
-				goto IL_0235;
-			}
-			case HardwareType.Memory:
-				memoryUsedGb = FindData(list3, "Memory Used");
-				memoryLoadPercent = FindLoad(list3, "Memory");
-				break;
-			case HardwareType.Storage:
-				{
-					double? tempC = FindTemp(list3, "Temperature");
-					if (tempC.HasValue)
-					{
-						list2.Add(new StorageSensorSnapshot(item.Name, tempC));
-					}
+					gpus.Add(new GpuSensorSnapshot(
+						hw.Name,
+						Find(sensors, SensorType.Temperature, "GPU Core") ?? Max(sensors, SensorType.Temperature, "GPU"),
+						Find(sensors, SensorType.Load, "GPU Core") ?? Find(sensors, SensorType.Load, "D3D 3D"),
+						Find(sensors, SensorType.Clock, "GPU Core"),
+						used,
+						total,
+						Find(sensors, SensorType.Power, "GPU Package") ?? Find(sensors, SensorType.Power, "GPU Power")));
 					break;
 				}
-				IL_0235:
-				list.Add(new GpuSensorSnapshot(name, tempC2, loadPercent, coreClockMhz, memoryUsedMb, memoryTotalMb, FindPower(list3, "GPU Package") ?? FindPower(list3, "GPU Power")));
-				break;
+
+				case HardwareType.Memory:
+					memUsedGb = FindData(sensors, "Memory Used");
+					memLoad = Find(sensors, SensorType.Load, "Memory");
+					break;
+
+				case HardwareType.Storage:
+					if (Find(sensors, SensorType.Temperature, "Temperature") is { } temp)
+					{
+						storage.Add(new StorageSensorSnapshot(hw.Name, temp));
+					}
+					break;
 			}
 		}
-		return new SensorSnapshot(cpuTempC, cpuLoadPercent, cpuPackagePowerW, cpuMaxCoreClockMhz, memoryUsedGb, memoryLoadPercent, list, list2);
+		return new SensorSnapshot(cpuTemp, cpuLoad, cpuPower, cpuMaxClock, memUsedGb, memLoad, gpus, storage);
 	}
 
-	[IteratorStateMachine(typeof(_003CFlattenSensors_003Ed__7))]
+	private static void UpdateTree(IHardware hw)
+	{
+		hw.Update();
+		foreach (IHardware sub in hw.SubHardware)
+		{
+			UpdateTree(sub);
+		}
+	}
+
 	private static IEnumerable<ISensor> FlattenSensors(IHardware hw)
 	{
-		//yield-return decompiler failed: Unexpected instruction in Iterator.Dispose()
-		return new _003CFlattenSensors_003Ed__7(-2)
+		foreach (ISensor sensor in hw.Sensors)
 		{
-			_003C_003E3__hw = hw
-		};
+			yield return sensor;
+		}
+		foreach (IHardware sub in hw.SubHardware)
+		{
+			foreach (ISensor sensor in FlattenSensors(sub))
+			{
+				yield return sensor;
+			}
+		}
 	}
 
-	private static double? Sensor(IEnumerable<ISensor> sensors, SensorType type, string name)
+	private static double? Valid(float? value) =>
+		value is { } v && float.IsFinite(v) && v > float.MinValue ? v : null;
+
+	private static double? Find(List<ISensor> sensors, SensorType type, string name)
 	{
-		string name2 = name;
-		float? num = sensors.FirstOrDefault((ISensor s) => s.SensorType == type && s.Name.Equals(name2, StringComparison.OrdinalIgnoreCase))?.Value;
-		if (num.HasValue)
+		foreach (ISensor s in sensors)
 		{
-			float valueOrDefault = num.GetValueOrDefault();
-			if (valueOrDefault > float.MinValue)
+			if (s.SensorType == type && s.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
 			{
-				return valueOrDefault;
+				return Valid(s.Value);
 			}
 		}
 		return null;
 	}
 
-	private static double? FindTemp(IEnumerable<ISensor> s, string name)
-	{
-		return Sensor(s, SensorType.Temperature, name);
-	}
+	private static double? FindData(List<ISensor> sensors, string name) =>
+		Find(sensors, SensorType.Data, name) ?? Find(sensors, SensorType.SmallData, name);
 
-	private static double? FindLoad(IEnumerable<ISensor> s, string name)
+	private static double? Max(List<ISensor> sensors, SensorType type, string namePrefix)
 	{
-		return Sensor(s, SensorType.Load, name);
-	}
-
-	private static double? FindPower(IEnumerable<ISensor> s, string name)
-	{
-		return Sensor(s, SensorType.Power, name);
-	}
-
-	private static double? FindClock(IEnumerable<ISensor> s, string name)
-	{
-		return Sensor(s, SensorType.Clock, name);
-	}
-
-	private static double? FindData(IEnumerable<ISensor> s, string name)
-	{
-		return Sensor(s, SensorType.Data, name) ?? Sensor(s, SensorType.SmallData, name);
-	}
-
-	private static double? MaxTemp(IEnumerable<ISensor> sensors, string namePrefix)
-	{
-		string namePrefix2 = namePrefix;
-		return (from v in sensors.Where((ISensor s) => s.SensorType == SensorType.Temperature && s.Name.StartsWith(namePrefix2, StringComparison.OrdinalIgnoreCase)).Select((Func<ISensor, double?>)((ISensor s) => s.Value))
-			where v.HasValue && v.GetValueOrDefault() > 0.0
-			select v).DefaultIfEmpty().Max();
+		double? max = null;
+		foreach (ISensor s in sensors)
+		{
+			if (s.SensorType == type && s.Name.StartsWith(namePrefix, StringComparison.OrdinalIgnoreCase)
+				&& Valid(s.Value) is { } v && v > 0 && (max is null || v > max))
+			{
+				max = v;
+			}
+		}
+		return max;
 	}
 
 	public void Dispose()
 	{
-		_computer?.Close();
+		lock (_gate)
+		{
+			try
+			{
+				_computer?.Close();
+			}
+			catch (Exception)
+			{
+				// Closing a driver that already failed must not crash shutdown.
+			}
+			_computer = null;
+		}
 	}
 }

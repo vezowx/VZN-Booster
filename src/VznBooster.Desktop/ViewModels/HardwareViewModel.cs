@@ -17,7 +17,7 @@ namespace VznBooster.Desktop.ViewModels;
 
 public sealed class HardwareViewModel : PageViewModel
 {
-	private const string LiveTitle = "Sensores ao vivo";
+	private const string LiveTitle = "Live sensors";
 
 	private readonly DispatcherTimer _timer = new DispatcherTimer();
 
@@ -31,7 +31,7 @@ public sealed class HardwareViewModel : PageViewModel
 
 	private HardwareSectionViewModel? _liveSection;
 
-	private string _info = "Carregando inventário…";
+	private string _info = "Loading inventory…";
 
 	private bool _includePersonal;
 
@@ -106,7 +106,7 @@ public sealed class HardwareViewModel : PageViewModel
 	private async Task LoadAsync()
 	{
 		_busy = true;
-		Info = "Lendo o inventário (registro, WMI e modos de vídeo)…";
+		Info = "Reading the inventory (registry, WMI and display modes)…";
 		try
 		{
 			_inventory = await Task.Run(() => HardwareInventoryFullReader.Read(new WindowsLocalMachineRegistry(), new WindowsPlatformInfoSource().Read(), new WindowsWmiQuery(), new WindowsDisplayModeSource()));
@@ -114,8 +114,8 @@ public sealed class HardwareViewModel : PageViewModel
 			List<HardwareSection> list = snapshot;
 			list.Insert(0, await ReadLiveAsync());
 			Render(snapshot);
-			_liveSection = Sections.FirstOrDefault((HardwareSectionViewModel s) => s.Title == "Sensores ao vivo");
-			Info = "Valores marcados como \"indisponível\" não foram obtidos e não são estimados. Sensores ao vivo atualizam a cada 2 segundos.";
+			_liveSection = Sections.FirstOrDefault((HardwareSectionViewModel s) => s.Title == "Live sensors");
+			Info = "Values marked \"unavailable\" were not obtained and are not estimated. Live sensors refresh every 2 seconds.";
 		}
 		finally
 		{
@@ -209,7 +209,7 @@ public sealed class HardwareViewModel : PageViewModel
 		}
 		if (IncludePersonal)
 		{
-			ConfirmRequest arg = new ConfirmRequest("Exportar relatório", "Incluir dados pessoais no relatório?", new string[3] { "O arquivo conterá o nome do computador e o nome da conta do Windows.", "Ele será salvo apenas no local que você escolher; nada é enviado a servidores externos.", "Para um relatório sem dados pessoais, cancele e desmarque a opção." }, "Incluir e exportar");
+			ConfirmRequest arg = new ConfirmRequest("Export report", "Include personal data in the report?", new string[3] { "The file will contain the computer name and the Windows account name.", "It is saved only where you choose. Nothing is sent to external servers.", "For a report without personal data, cancel and clear the option." }, "Include and export");
 			if (!base.Services.Confirm(arg))
 			{
 				return;
@@ -217,8 +217,8 @@ public sealed class HardwareViewModel : PageViewModel
 		}
 		SaveFileDialog dialog = new SaveFileDialog
 		{
-			Title = "Salvar relatório de hardware",
-			Filter = "Texto (*.txt)|*.txt",
+			Title = "Save hardware report",
+			Filter = "Text (*.txt)|*.txt",
 			FileName = "VZN-Booster-hardware.txt"
 		};
 		if (dialog.ShowDialog().GetValueOrDefault())
@@ -226,7 +226,7 @@ public sealed class HardwareViewModel : PageViewModel
 			HardwareSection hardwareSection = await ReadLiveAsync();
 			string contents = HardwareReport.Build(new HardwareInventory(new HardwareSection[1] { hardwareSection }.Concat(_inventory.Sections).ToList()), DateTimeOffset.Now, IncludePersonal, Environment.MachineName, Environment.UserName);
 			await File.WriteAllTextAsync(dialog.FileName, contents, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-			base.Services.SetStatus(IncludePersonal ? "Relatório salvo, incluindo dados pessoais por sua escolha." : "Relatório salvo sem dados pessoais.");
+			base.Services.SetStatus(IncludePersonal ? "Report saved, including personal data by your choice." : "Report saved without personal data.");
 		}
 	}
 }

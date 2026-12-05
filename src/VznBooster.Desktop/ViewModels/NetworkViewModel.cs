@@ -16,7 +16,7 @@ namespace VznBooster.Desktop.ViewModels;
 
 public sealed class NetworkViewModel : PageViewModel
 {
-	private const string GatewayLabel = "gateway padrão";
+	private const string GatewayLabel = "default gateway";
 
 	private readonly PingTestService _ping = new PingTestService(new IcmpPingProbe());
 
@@ -469,7 +469,7 @@ public sealed class NetworkViewModel : PageViewModel
 			return;
 		}
 		_gatewayAddress = text;
-		Target = "gateway padrão";
+		Target = "default gateway";
 		_targetIsGateway = true;
 		base.Services.SetStatus(Loc.T("Net.GatewaySet"));
 	}
@@ -483,7 +483,7 @@ public sealed class NetworkViewModel : PageViewModel
 		}
 		bool flag = _targetIsGateway && _gatewayAddress != null;
 		string target = (flag ? _gatewayAddress : Target);
-		string shownTarget = (flag ? "gateway padrão" : Target.Trim());
+		string shownTarget = (flag ? "default gateway" : Target.Trim());
 		using CancellationTokenSource cts = new CancellationTokenSource();
 		_cts = cts;
 		IsBusy = true;

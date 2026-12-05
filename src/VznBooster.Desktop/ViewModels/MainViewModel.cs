@@ -13,13 +13,13 @@ public sealed class MainViewModel : ObservableObject
 	private static readonly Dictionary<string, string> Aliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
 	{
 		["Perfomance"] = "Performance",
-		["Desempenho"] = "Performance",
-		["Inicialização"] = "Startup",
+		["Performance"] = "Performance",
+		["Startup"] = "Startup",
 		["Inicializacao"] = "Startup",
-		["Ferramentas"] = "Tools",
-		["Restauração"] = "Restore",
+		["Tools"] = "Tools",
+		["Restore"] = "Restore",
 		["Restauracao"] = "Restore",
-		["Configurações"] = "Settings",
+		["Settings"] = "Settings",
 		["Configuracoes"] = "Settings"
 	};
 

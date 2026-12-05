@@ -93,7 +93,7 @@ public static class HardwareDetailsReader
 	private static IReadOnlyList<GpuDetails> ReadGpus(IWmiQuery wmi)
 	{
 		return (from r in wmi.Query("Win32_VideoController")
-			select new GpuDetails(r.GetString("Name") ?? "Placa de vídeo", r.GetString("AdapterCompatibility"), r.GetString("DriverVersion"), FormatCimDate(r.GetString("DriverDate")), (int?)r.GetInt64("CurrentHorizontalResolution"), (int?)r.GetInt64("CurrentVerticalResolution"), (int?)r.GetInt64("CurrentRefreshRate"), r.GetString("PNPDeviceID"))).ToList();
+			select new GpuDetails(r.GetString("Name") ?? "Graphics card", r.GetString("AdapterCompatibility"), r.GetString("DriverVersion"), FormatCimDate(r.GetString("DriverDate")), (int?)r.GetInt64("CurrentHorizontalResolution"), (int?)r.GetInt64("CurrentVerticalResolution"), (int?)r.GetInt64("CurrentRefreshRate"), r.GetString("PNPDeviceID"))).ToList();
 	}
 
 	private static IReadOnlyList<MonitorInfo> ReadMonitors(IWmiQuery wmi)
@@ -126,7 +126,7 @@ public static class HardwareDetailsReader
 			return !num2.HasValue || num2.GetValueOrDefault() != 7;
 		}).Select(delegate(WmiRow r)
 		{
-			string? model = r.GetString("FriendlyName") ?? "Disco";
+			string? model = r.GetString("FriendlyName") ?? "Disk";
 			long? @int = r.GetInt64("Size");
 			string? mediaKind = MapMediaType((int?)r.GetInt64("MediaType"));
 			string? busKind = MapBusType((int?)r.GetInt64("BusType"));
@@ -154,7 +154,7 @@ public static class HardwareDetailsReader
 		}
 		return (from r in wmi.Query("Win32_DiskDrive")
 			where !(r.GetString("InterfaceType") ?? "").Equals("USB", StringComparison.OrdinalIgnoreCase)
-			select new DiskDriveInfo(r.GetString("Model") ?? "Disco", r.GetInt64("Size"), null, r.GetString("InterfaceType"), null, null)).ToList();
+			select new DiskDriveInfo(r.GetString("Model") ?? "Disk", r.GetInt64("Size"), null, r.GetString("InterfaceType"), null, null)).ToList();
 	}
 
 	internal static string? MapMediaType(int? code)
@@ -163,7 +163,7 @@ public static class HardwareDetailsReader
 		{
 			3 => "HDD", 
 			4 => "SSD", 
-			5 => "SCM (memória de armazenamento)", 
+			5 => "SCM (storage class memory)", 
 			_ => null, 
 		};
 	}
@@ -187,10 +187,10 @@ public static class HardwareDetailsReader
 	{
 		return code switch
 		{
-			0 => "Íntegro", 
-			1 => "Alerta", 
-			2 => "Com problemas", 
-			5 => "Falha prevista", 
+			0 => "Healthy", 
+			1 => "Warning", 
+			2 => "Unhealthy", 
+			5 => "Failure predicted", 
 			_ => null, 
 		};
 	}
@@ -212,11 +212,11 @@ public static class HardwareDetailsReader
 	{
 		return code switch
 		{
-			1 => "Descarregando (na bateria)", 
-			2 => "Conectado à tomada", 
-			3 => "Totalmente carregada", 
-			4 => "Baixa", 
-			5 => "Crítica", 
+			1 => "Discharging (on battery)", 
+			2 => "Plugged in", 
+			3 => "Fully charged", 
+			4 => "Low", 
+			5 => "Critical", 
 			_ => null, 
 		};
 	}

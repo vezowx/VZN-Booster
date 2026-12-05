@@ -31,7 +31,7 @@ public sealed class MemoryOptimizer
 	{
 		if (!userConfirmed)
 		{
-			throw new InvalidOperationException("A limpeza exige confirmação explícita.");
+			throw new InvalidOperationException("Cleaning requires explicit confirmation.");
 		}
 		long? before = _system.ReadMemory()?.AvailableBytes;
 		IReadOnlyList<ProcessSnapshot> readOnlyList = _sampler.Sample();
@@ -57,8 +57,8 @@ public sealed class MemoryOptimizer
 		long? availableAfterBytes = _system.ReadMemory()?.AvailableBytes;
 		MemoryOptimizationResult result = new MemoryOptimizationResult(trimmed, skipped, before, availableAfterBytes);
 		long? availableDeltaBytes = result.AvailableDeltaBytes;
-		string stdOut = $"Working set reduzido em {trimmed} processo(s); {skipped} ignorado(s). " + ((!availableDeltaBytes.HasValue) ? "Variação de memória disponível indisponível." : $"Variação medida: {availableDeltaBytes.Value} bytes.");
-		await _log.WriteAsync(new OperationLogEntry(Guid.NewGuid(), DateTimeOffset.UtcNow, "Desempenho", "memory.trim-working-sets", null, new string[2]
+		string stdOut = $"Working set trimmed in {trimmed} process(es). {skipped} skipped. " + ((!availableDeltaBytes.HasValue) ? "Change in available memory unavailable." : $"Measured change: {availableDeltaBytes.Value} bytes.");
+		await _log.WriteAsync(new OperationLogEntry(Guid.NewGuid(), DateTimeOffset.UtcNow, "Performance", "memory.trim-working-sets", null, new string[2]
 		{
 			$"processos={trimmed}",
 			$"ignorados={skipped}"

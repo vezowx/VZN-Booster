@@ -34,13 +34,13 @@ public static class VpnProxyDetector
 			{
 				if (flag)
 				{
-					list.Add(new VpnProxyFinding(VpnProxyCategory.VpnConnectedLikely, "Adaptador de VPN do Windows ativo: " + adapter.Name + ". Indício de conexão; não confirma que o tráfego passa pela VPN."));
+					list.Add(new VpnProxyFinding(VpnProxyCategory.VpnConnectedLikely, "Windows VPN adapter active: " + adapter.Name + ". This signals a connection. It does not confirm that traffic goes through the VPN."));
 				}
 				continue;
 			}
 			if (VpnKeywords.Any(@object.Contains))
 			{
-				list.Add(flag ? new VpnProxyFinding(VpnProxyCategory.VpnConnectedLikely, "Adaptador de VPN ativo: " + adapter.Name + ". Indício de conexão; não confirma que o tráfego passa pela VPN.") : new VpnProxyFinding(VpnProxyCategory.VpnPossibleUnconfirmed, "Adaptador associado a VPN encontrado, mas não ativo: " + adapter.Name + ". A conexão não está confirmada."));
+				list.Add(flag ? new VpnProxyFinding(VpnProxyCategory.VpnConnectedLikely, "VPN adapter active: " + adapter.Name + ". This signals a connection. It does not confirm that traffic goes through the VPN.") : new VpnProxyFinding(VpnProxyCategory.VpnPossibleUnconfirmed, "VPN-related adapter found, but not active: " + adapter.Name + ". The connection is not confirmed."));
 				continue;
 			}
 			bool flag2 = flag;
@@ -52,20 +52,20 @@ public static class VpnProxyDetector
 			}
 			if (flag2)
 			{
-				list.Add(new VpnProxyFinding(VpnProxyCategory.VpnPossibleUnconfirmed, $"Adaptador de túnel ativo ({adapter.Type}): {adapter.Name}. Pode ser uma VPN, mas isso não está confirmado."));
+				list.Add(new VpnProxyFinding(VpnProxyCategory.VpnPossibleUnconfirmed, $"Tunnel adapter active ({adapter.Type}): {adapter.Name}. It can be a VPN, but this is not confirmed."));
 			}
 		}
 		if (proxy.Enabled)
 		{
-			list.Add(new VpnProxyFinding(VpnProxyCategory.ProxyConfigured, "Proxy configurado no Windows (servidor: " + (proxy.Server ?? "não informado") + ")."));
+			list.Add(new VpnProxyFinding(VpnProxyCategory.ProxyConfigured, "Proxy set in Windows (server: " + (proxy.Server ?? "not reported") + ")."));
 		}
 		if (!string.IsNullOrWhiteSpace(proxy.AutoConfigUrl))
 		{
-			list.Add(new VpnProxyFinding(VpnProxyCategory.ProxyConfigured, "Script de configuração automática de proxy (PAC) definido: " + proxy.AutoConfigUrl));
+			list.Add(new VpnProxyFinding(VpnProxyCategory.ProxyConfigured, "Proxy auto-configuration script (PAC) set: " + proxy.AutoConfigUrl));
 		}
 		if (list.Count == 0)
 		{
-			list.Add(proxy.Readable ? new VpnProxyFinding(VpnProxyCategory.NoEvidence, "Nenhum indício de VPN ou proxy encontrado nos adaptadores e nas configurações lidas.") : new VpnProxyFinding(VpnProxyCategory.Inconclusive, "Estado inconclusivo: não foi possível ler as configurações de proxy do Windows, e nenhum adaptador de VPN foi identificado."));
+			list.Add(proxy.Readable ? new VpnProxyFinding(VpnProxyCategory.NoEvidence, "No sign of a VPN or proxy in the adapters and settings read.") : new VpnProxyFinding(VpnProxyCategory.Inconclusive, "Inconclusive: the Windows proxy settings could not be read, and no VPN adapter was identified."));
 		}
 		return new VpnProxyReport(list);
 	}

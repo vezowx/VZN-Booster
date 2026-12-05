@@ -34,30 +34,30 @@ public sealed class DnsChangeService
 	public DnsApplyPlan Plan(string adapterId, string profileId)
 	{
 		string profileId2 = profileId;
-		NetworkAdapterInfo networkAdapterInfo = Find(adapterId) ?? throw new ArgumentException("Adaptador não encontrado.", "adapterId");
-		DnsProfile dnsProfile = DnsProfiles.All.FirstOrDefault((DnsProfile p) => p.Id == profileId2) ?? throw new ArgumentException("Perfil DNS desconhecido.", "profileId");
+		NetworkAdapterInfo networkAdapterInfo = Find(adapterId) ?? throw new ArgumentException("Adapter not found.", "adapterId");
+		DnsProfile dnsProfile = DnsProfiles.All.FirstOrDefault((DnsProfile p) => p.Id == profileId2) ?? throw new ArgumentException("Unknown DNS profile.", "profileId");
 		if (!string.Equals(networkAdapterInfo.Status, "Up", StringComparison.OrdinalIgnoreCase))
 		{
-			throw new InvalidOperationException("O adaptador não está ativo.");
+			throw new InvalidOperationException("The adapter is not active.");
 		}
 		if (!networkAdapterInfo.InterfaceIndex.HasValue)
 		{
-			throw new InvalidOperationException("O adaptador não tem IPv4 habilitado e não é suportado.");
+			throw new InvalidOperationException("The adapter does not have IPv4 enabled and is not supported.");
 		}
-		List<string> list = new List<string> { "Somente o DNS IPv4 será alterado.", "O DNS afeta principalmente a resolução de nomes; não há garantia de redução de ping em partidas." };
-		if (dnsProfile.Variant.Contains("bloque", StringComparison.OrdinalIgnoreCase))
+		List<string> list = new List<string> { "Only the IPv4 DNS is changed.", "DNS mainly affects name resolution. It does not guarantee lower ping in games." };
+		if (dnsProfile.FiltersDomains)
 		{
-			list.Add("Este perfil filtra domínios: pode bloquear sites ou sobrepor filtros que você já usa.");
+			list.Add("This profile filters domains: it can block sites or override filters you already use.");
 		}
 		if (networkAdapterInfo.DnsSource == DnsConfigSource.Unknown)
 		{
-			list.Add("Não foi possível determinar se o DNS atual é automático ou manual: a aplicação será recusada.");
+			list.Add("Could not tell whether the current DNS is automatic or manual, so the change is refused.");
 		}
 		string currentDescription = networkAdapterInfo.DnsSource switch
 		{
-			DnsConfigSource.Automatic => "Automático (DHCP)", 
+			DnsConfigSource.Automatic => "Automatic (DHCP)", 
 			DnsConfigSource.Static => "Manual: " + string.Join(", ", networkAdapterInfo.StaticDnsServers), 
-			_ => "Indeterminado", 
+			_ => "Undetermined", 
 		};
 		return new DnsApplyPlan(networkAdapterInfo, dnsProfile, dnsProfile.IPv4, currentDescription, list);
 	}
@@ -67,7 +67,7 @@ public sealed class DnsChangeService
 		ArgumentNullException.ThrowIfNull(plan, "plan");
 		if (!userConfirmed)
 		{
-			return Fail("Confirmação explícita ausente; nada foi alterado.");
+			return Fail("Explicit confirmation missing. Nothing was changed.");
 		}
 		await _gate.WaitAsync(ct).ConfigureAwait(continueOnCapturedContext: false);
 		try
@@ -75,11 +75,11 @@ public sealed class DnsChangeService
 			NetworkAdapterInfo adapter = Find(plan.Adapter.Id);
 			if ((object)adapter == null || !adapter.InterfaceIndex.HasValue)
 			{
-				return Fail("O adaptador não está mais disponível.");
+				return Fail("The adapter is no longer available.");
 			}
 			if (adapter.DnsSource == DnsConfigSource.Unknown)
 			{
-				return Fail("Não é possível determinar o DNS atual com segurança; nada foi alterado.");
+				return Fail("The current DNS cannot be read safely. Nothing was changed.");
 			}
 			Dictionary<string, string> before = new Dictionary<string, string>
 			{
@@ -94,8 +94,8 @@ public sealed class DnsChangeService
 			OperationLogEntry entry = await _exec.ExecuteAsync(operation, userConfirmed: true, backup.Id, ct).ConfigureAwait(continueOnCapturedContext: false);
 			if (entry.Result != 0)
 			{
-				await _backups.CompleteAsync(backup.Id, new Dictionary<string, string>(), "Falhou; estado final não confirmado", ct).ConfigureAwait(continueOnCapturedContext: false);
-				return new DnsChangeOutcome(Success: false, Verified: false, $"A alteração não foi concluída ({entry.Result}). {entry.StdErr}".Trim(), backup.Id, entry);
+				await _backups.CompleteAsync(backup.Id, new Dictionary<string, string>(), "Failed. Final state not confirmed", ct).ConfigureAwait(continueOnCapturedContext: false);
+				return new DnsChangeOutcome(Success: false, Verified: false, $"The change did not complete ({entry.Result}). {entry.StdErr}".Trim(), backup.Id, entry);
 			}
 			NetworkAdapterInfo networkAdapterInfo = Find(adapter.Id);
 			bool verified = (object)networkAdapterInfo != null && SameSet(Ipv4Only(networkAdapterInfo.DnsServers), plan.NewServers);
@@ -114,8 +114,8 @@ public sealed class DnsChangeService
 			}
 			dictionary["servers"] = string.Join(",", values);
 			dictionary["verified"] = verified.ToString();
-			await backups.CompleteAsync(id, dictionary, verified ? "Aplicado e verificado" : "Aplicado, verificação falhou", ct).ConfigureAwait(continueOnCapturedContext: false);
-			return new DnsChangeOutcome(Success: true, verified, verified ? "DNS aplicado e verificado." : "O comando foi concluído, mas a leitura posterior não confirmou o novo DNS.", backup.Id, entry);
+			await backups.CompleteAsync(id, dictionary, verified ? "Applied and verified" : "Applied, verification failed", ct).ConfigureAwait(continueOnCapturedContext: false);
+			return new DnsChangeOutcome(Success: true, verified, verified ? "DNS applied and verified." : "The command finished, but reading the settings back did not confirm the new DNS.", backup.Id, entry);
 		}
 		finally
 		{
@@ -127,7 +127,7 @@ public sealed class DnsChangeService
 	{
 		if (!userConfirmed)
 		{
-			return Fail("Confirmação explícita ausente; nada foi alterado.");
+			return Fail("Explicit confirmation missing. Nothing was changed.");
 		}
 		await _gate.WaitAsync(ct).ConfigureAwait(continueOnCapturedContext: false);
 		try
@@ -135,16 +135,16 @@ public sealed class DnsChangeService
 			BackupRecord rec = await _backups.GetAsync(backupId, ct).ConfigureAwait(continueOnCapturedContext: false);
 			if ((object)rec == null || rec.Operation != "dns.apply")
 			{
-				return Fail("Backup de DNS não encontrado.");
+				return Fail("DNS backup not found.");
 			}
 			if (!rec.Before.TryGetValue("adapterId", out string value) || !rec.Before.TryGetValue("source", out string src))
 			{
-				return Fail("Backup inválido ou incompleto.");
+				return Fail("Backup is invalid or incomplete.");
 			}
 			NetworkAdapterInfo adapter = Find(value);
 			if ((object)adapter == null || !adapter.InterfaceIndex.HasValue)
 			{
-				return Fail("O adaptador do backup não existe mais.");
+				return Fail("The backup's adapter no longer exists.");
 			}
 			IReadOnlyList<string> expected = Array.Empty<string>();
 			ValidatedOperation operation;
@@ -156,7 +156,7 @@ public sealed class DnsChangeService
 			{
 				if (!(src == "Static"))
 				{
-					return Fail("O backup não registra o modo de DNS anterior; nada foi alterado.");
+					return Fail("The backup does not record the previous DNS mode. Nothing was changed.");
 				}
 				rec.Before.TryGetValue("staticServers", out string value2);
 				expected = (value2 ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries);
@@ -166,20 +166,20 @@ public sealed class DnsChangeService
 				}
 				catch (ArgumentException)
 				{
-					return Fail("O backup contém endereços DNS inválidos; nada foi alterado.");
+					return Fail("The backup contains invalid DNS addresses. Nothing was changed.");
 				}
 			}
 			OperationLogEntry entry = await _exec.ExecuteAsync(operation, userConfirmed: true, rec.Id, ct).ConfigureAwait(continueOnCapturedContext: false);
 			IReadOnlyDictionary<string, string> after = rec.After ?? new Dictionary<string, string>();
 			if (entry.Result != 0)
 			{
-				await _backups.CompleteAsync(rec.Id, after, "Restauração falhou", ct).ConfigureAwait(continueOnCapturedContext: false);
-				return new DnsChangeOutcome(Success: false, Verified: false, $"A restauração não foi concluída ({entry.Result}). {entry.StdErr}".Trim(), rec.Id, entry);
+				await _backups.CompleteAsync(rec.Id, after, "Restore failed", ct).ConfigureAwait(continueOnCapturedContext: false);
+				return new DnsChangeOutcome(Success: false, Verified: false, $"The restore did not complete ({entry.Result}). {entry.StdErr}".Trim(), rec.Id, entry);
 			}
 			NetworkAdapterInfo networkAdapterInfo = Find(adapter.Id);
 			bool verified = (object)networkAdapterInfo != null && ((src == "Automatic") ? (networkAdapterInfo.DnsSource == DnsConfigSource.Automatic) : SameSet(Ipv4Only(networkAdapterInfo.DnsServers), expected));
-			await _backups.CompleteAsync(rec.Id, after, verified ? "Restaurado e verificado" : "Restaurado, verificação falhou", ct).ConfigureAwait(continueOnCapturedContext: false);
-			return new DnsChangeOutcome(Success: true, verified, verified ? "Configuração anterior restaurada e verificada." : "O comando foi concluído, mas a leitura posterior não confirmou a restauração.", rec.Id, entry);
+			await _backups.CompleteAsync(rec.Id, after, verified ? "Restored and verified" : "Restored, verification failed", ct).ConfigureAwait(continueOnCapturedContext: false);
+			return new DnsChangeOutcome(Success: true, verified, verified ? "Previous settings restored and verified." : "The command finished, but reading the settings back did not confirm the restore.", rec.Id, entry);
 		}
 		finally
 		{

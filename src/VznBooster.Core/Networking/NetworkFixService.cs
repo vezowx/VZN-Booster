@@ -29,7 +29,7 @@ public sealed class NetworkFixService
 	{
 		if (!FixIds.Contains(fixId) || !OperationCatalog.TryGet(fixId, out AllowedOperation op))
 		{
-			throw new ArgumentException("Correção desconhecida: " + fixId, "fixId");
+			throw new ArgumentException("Unknown fix: " + fixId, "fixId");
 		}
 		ConnectionSnapshot before = null;
 		if (userConfirmed && !op.RequiresRestart)
@@ -41,14 +41,14 @@ public sealed class NetworkFixService
 		{
 			return new FixOutcome(entry, before, null, entry.Result switch
 			{
-				OperationResult.Refused => entry.StdErr ?? "A operação foi recusada.", 
-				OperationResult.Cancelled => "A operação foi cancelada.", 
-				_ => ("O comando não foi concluído com sucesso. " + entry.StdErr).Trim(), 
+				OperationResult.Refused => entry.StdErr ?? "The operation was refused.", 
+				OperationResult.Cancelled => "The operation was cancelled.", 
+				_ => ("The command did not complete successfully. " + entry.StdErr).Trim(), 
 			});
 		}
 		if (op.RequiresRestart)
 		{
-			return new FixOutcome(entry, null, null, "O comando foi concluído. Esta correção só tem efeito completo depois de REINICIAR o computador, por isso não há comparação antes/depois agora.");
+			return new FixOutcome(entry, null, null, "The command finished. This fix only takes full effect after you RESTART the computer, so there is no before and after comparison now.");
 		}
 		await Task.Delay(_settle, ct).ConfigureAwait(continueOnCapturedContext: false);
 		ConnectionSnapshot after = await _diagnostics.CaptureAsync(ct).ConfigureAwait(continueOnCapturedContext: false);
@@ -59,19 +59,19 @@ public sealed class NetworkFixService
 	{
 		if ((object)before == null || (object)after == null)
 		{
-			return "Não foi possível comparar antes e depois. O comando ter terminado com sucesso não prova melhora. Diferenças pequenas podem ser variação normal entre medições (poucas amostras, horários diferentes); o aplicativo não atribui causa a elas.";
+			return "Could not compare before and after. A command that finished successfully does not prove an improvement. Small differences can be normal variation between measurements (few samples, different times). The app does not attribute a cause to them.";
 		}
 		List<string> list = new List<string>
 		{
-			$"Gateway — latência média: {Ms(before.Gateway?.AvgMs)} → {Ms(after.Gateway?.AvgMs)}; jitter: {Ms(before.Gateway?.JitterMs)} → {Ms(after.Gateway?.JitterMs)}; perda: {Loss(before.Gateway)} → {Loss(after.Gateway)}.",
-			$"DNS configurado — tempo médio: {Ms(before.Dns?.AvgMs)} → {Ms(after.Dns?.AvgMs)}; respostas: {Loss(before.Dns)} → {Loss(after.Dns)}.",
-			$"Medições: antes às {before.CapturedUtc.ToLocalTime():HH:mm:ss}, depois às {after.CapturedUtc.ToLocalTime():HH:mm:ss}."
+			$"Gateway average latency: {Ms(before.Gateway?.AvgMs)} → {Ms(after.Gateway?.AvgMs)}. Jitter: {Ms(before.Gateway?.JitterMs)} → {Ms(after.Gateway?.JitterMs)}. Loss: {Loss(before.Gateway)} → {Loss(after.Gateway)}.",
+			$"Configured DNS average time: {Ms(before.Dns?.AvgMs)} → {Ms(after.Dns?.AvgMs)}. Replies: {Loss(before.Dns)} → {Loss(after.Dns)}.",
+			$"Measured before at {before.CapturedUtc.ToLocalTime():HH:mm:ss}, after at {after.CapturedUtc.ToLocalTime():HH:mm:ss}."
 		};
 		if (before.VpnProxy.VpnLikely != after.VpnProxy.VpnLikely)
 		{
-			list.Add("Atenção: o indício de VPN mudou entre as medições, o que compromete a comparação.");
+			list.Add("Note: the VPN signal changed between measurements, which weakens the comparison.");
 		}
-		list.Add("O comando ter terminado com sucesso não prova melhora. Diferenças pequenas podem ser variação normal entre medições (poucas amostras, horários diferentes); o aplicativo não atribui causa a elas.");
+		list.Add("A command that finished successfully does not prove an improvement. Small differences can be normal variation between measurements (few samples, different times). The app does not attribute a cause to them.");
 		return string.Join("\n", list);
 		static string Loss(LatencyStats? s)
 		{
@@ -79,7 +79,7 @@ public sealed class NetworkFixService
 			{
 				return $"{s.LossPercent:0.#}% ({s.Received}/{s.Sent})";
 			}
-			return "indisponível";
+			return "unavailable";
 		}
 		static string Ms(double? v)
 		{
@@ -87,7 +87,7 @@ public sealed class NetworkFixService
 			{
 				return $"{v:0.0} ms";
 			}
-			return "indisponível";
+			return "unavailable";
 		}
 	}
 }

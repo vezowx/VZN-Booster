@@ -380,7 +380,7 @@ public sealed class PerformanceViewModel : PageViewModel
 	}
 
 	public PerformanceViewModel(AppServices services)
-		: base("Desempenho", services)
+		: base("Performance", services)
 	{
 		_control = new ProcessControlService(new SystemProcessController(), services.Log, Environment.ProcessId);
 		_memoryOptimizer = new MemoryOptimizer(_processes, _sampler, new WindowsWorkingSetTrimmer(), services.Log, Environment.ProcessId);

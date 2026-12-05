@@ -61,7 +61,7 @@ public class DataMaskerTests
     [Theory]
     [InlineData("192.168.0.25", "192.168.***.***")]
     [InlineData("8.8.4.4", "***.***.***.***")]
-    [InlineData("lixo", "[valor oculto]")]
+    [InlineData("lixo", "[value hidden]")]
     public void Mascara_ipv4(string input, string expected) => Assert.Equal(expected, DataMasker.MaskIPv4(input));
 
     [Fact] public void Mascara_mac() => Assert.Equal("**:**:**:**:**:**", DataMasker.MaskMac("aa-bb-cc-dd-ee-ff"));

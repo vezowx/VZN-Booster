@@ -11,7 +11,7 @@ public sealed record LatencyStats(int Sent, int Received, double? MinMs, double?
 		ArgumentNullException.ThrowIfNull(samples, "samples");
 		if (samples.Count == 0)
 		{
-			throw new ArgumentException("É necessário ao menos uma amostra.", "samples");
+			throw new ArgumentException("At least one sample is required.", "samples");
 		}
 		List<double> list = new List<double>();
 		foreach (double? sample in samples)
@@ -20,7 +20,7 @@ public sealed record LatencyStats(int Sent, int Received, double? MinMs, double?
 			{
 				if (double.IsNaN(sample.Value) || double.IsInfinity(sample.Value) || sample.Value < 0.0)
 				{
-					throw new ArgumentException("Amostra de latência inválida.", "samples");
+					throw new ArgumentException("Invalid latency sample.", "samples");
 				}
 				list.Add(sample.Value);
 			}

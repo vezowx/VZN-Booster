@@ -12,7 +12,7 @@ public sealed class WindowsStartupRegistry : IStartupRegistry
 	{
 		if (string.IsNullOrWhiteSpace(path) || path.StartsWith("HKEY", StringComparison.OrdinalIgnoreCase) || path.Contains(".."))
 		{
-			throw new ArgumentException("Caminho de registro inválido.", "path");
+			throw new ArgumentException("Invalid registry path.", "path");
 		}
 	}
 
@@ -83,9 +83,9 @@ public sealed class WindowsStartupRegistry : IStartupRegistry
 		ArgumentNullException.ThrowIfNull(data, "data");
 		if (!OperatingSystem.IsWindows())
 		{
-			throw new PlatformNotSupportedException("O registro só existe no Windows.");
+			throw new PlatformNotSupportedException("The registry only exists on Windows.");
 		}
-		using RegistryKey registryKey = Registry.CurrentUser.CreateSubKey(path, writable: true) ?? throw new IOException("Não foi possível abrir a chave de registro para escrita.");
+		using RegistryKey registryKey = Registry.CurrentUser.CreateSubKey(path, writable: true) ?? throw new IOException("Could not open the registry key for writing.");
 		registryKey.SetValue(name, data, RegistryValueKind.Binary);
 	}
 
@@ -94,7 +94,7 @@ public sealed class WindowsStartupRegistry : IStartupRegistry
 		CheckPath(path);
 		if (!OperatingSystem.IsWindows())
 		{
-			throw new PlatformNotSupportedException("O registro só existe no Windows.");
+			throw new PlatformNotSupportedException("The registry only exists on Windows.");
 		}
 		using RegistryKey registryKey = Registry.CurrentUser.OpenSubKey(path, writable: true);
 		registryKey?.DeleteValue(name, throwOnMissingValue: false);

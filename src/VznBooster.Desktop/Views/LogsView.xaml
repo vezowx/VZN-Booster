@@ -30,28 +30,28 @@
   <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="32,28,32,24">
       <TextBlock Text="Logs" Style="{StaticResource PageTitle}" />
-      <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,20" Text="Operações realmente executadas pelo aplicativo. IP, MAC e segredos são ocultados na gravação; caminhos com o seu nome de usuário seguem a política de privacidade." />
+      <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,20" Text="Operations the app actually ran. IP, MAC and secrets are hidden when written. Paths with your user name follow the privacy setting." />
       <Border Style="{StaticResource Card}">
         <StackPanel>
           <DockPanel>
-            <Button DockPanel.Dock="Right" Content="Atualizar" Style="{StaticResource SecondaryButton}" Margin="12,0,0,0" Command="{Binding RefreshCommand}" />
+            <Button DockPanel.Dock="Right" Content="Refresh" Style="{StaticResource SecondaryButton}" Margin="12,0,0,0" Command="{Binding RefreshCommand}" />
             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-              <TextBlock Text="Caminhos" Style="{StaticResource Muted}" VerticalAlignment="Center" />
+              <TextBlock Text="Paths" Style="{StaticResource Muted}" VerticalAlignment="Center" />
               <Button Style="{StaticResource IconButton}" Margin="4,0,0,0" Content="{Binding PathsField.Icon}" ToolTip="{Binding PathsField.ToolTipText}" Command="{Binding PathsField.ToggleCommand}" />
             </StackPanel>
-            <TextBox ToolTip="Pesquisar por operação, categoria, resultado ou conteúdo" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
+            <TextBox ToolTip="Search by operation, category, result or content" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
           </DockPanel>
-          <TextBlock Text="Resultado" Style="{StaticResource StatLabel}" Margin="0,14,0,2" />
+          <TextBlock Text="Result" Style="{StaticResource StatLabel}" Margin="0,14,0,2" />
           <ItemsControl ItemsPanel="{StaticResource WrapItems}" ItemTemplate="{StaticResource FilterChoice}" ItemsSource="{Binding ResultOptions}" />
-          <TextBlock Text="Categoria" Style="{StaticResource StatLabel}" Margin="0,8,0,2" />
+          <TextBlock Text="Category" Style="{StaticResource StatLabel}" Margin="0,8,0,2" />
           <ItemsControl ItemsPanel="{StaticResource WrapItems}" ItemTemplate="{StaticResource FilterChoice}" ItemsSource="{Binding CategoryOptions}" />
-          <TextBlock Text="Período" Style="{StaticResource StatLabel}" Margin="0,8,0,2" />
+          <TextBlock Text="Period" Style="{StaticResource StatLabel}" Margin="0,8,0,2" />
           <ItemsControl ItemsPanel="{StaticResource WrapItems}" ItemTemplate="{StaticResource FilterChoice}" ItemsSource="{Binding PeriodOptions}" />
           <TextBlock Style="{StaticResource Muted}" FontSize="12" Margin="0,12,0,0" Text="{Binding Info}" />
-          <CheckBox Content="Incluir dados pessoais na exportação (desmarcado por padrão)" Margin="0,10,0,0" IsChecked="{Binding IncludePersonal}" />
+          <CheckBox Content="Include personal data in the export (off by default)" Margin="0,10,0,0" IsChecked="{Binding IncludePersonal}" />
           <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-            <Button Content="Exportar texto…" Style="{StaticResource PrimaryButton}" Command="{Binding ExportTextCommand}" />
-            <Button Content="Exportar JSON…" Style="{StaticResource SecondaryButton}" Command="{Binding ExportJsonCommand}" />
+            <Button Content="Export text…" Style="{StaticResource PrimaryButton}" Command="{Binding ExportTextCommand}" />
+            <Button Content="Export JSON…" Style="{StaticResource SecondaryButton}" Command="{Binding ExportJsonCommand}" />
           </StackPanel>
           <ItemsControl ItemsSource="{Binding Rows}">
             <ItemsControl.ItemTemplate>
@@ -76,7 +76,7 @@
                           <Run Text="{Binding DurationText, Mode=OneWay}" />
                         </TextBlock>
                       </StackPanel>
-                      <Button Grid.Column="1" Content="Detalhes" Style="{StaticResource SecondaryButton}" Margin="12,0,0,0" Padding="12,5" Command="{Binding ToggleCommand}" />
+                      <Button Grid.Column="1" Content="Details" Style="{StaticResource SecondaryButton}" Margin="12,0,0,0" Padding="12,5" Command="{Binding ToggleCommand}" />
                     </Grid>
                     <StackPanel Margin="0,8,0,0" Visibility="{Binding IsExpanded, Converter={StaticResource BoolToVis}}">
                       <TextBlock Style="{StaticResource Muted}" FontSize="12" Text="{Binding Summary}" />

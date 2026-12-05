@@ -74,24 +74,24 @@ public sealed class NetworkDiagnosticService
 		string[] suggestedFixIds = Array.Empty<string>();
 		if (!s.HasGateway)
 		{
-			list.Add(new NetworkFinding("no-gateway", FindingSeverity.Problem, "Sem conexão com um gateway IPv4", "Nenhum adaptador ativo com gateway IPv4 foi encontrado. Verifique cabo, Wi-Fi e o roteador; nenhuma correção automática é indicada.", suggestedFixIds));
+			list.Add(new NetworkFinding("no-gateway", FindingSeverity.Problem, "No connection to an IPv4 gateway", "No active adapter with an IPv4 gateway was found. Check the cable, Wi-Fi and router. No automatic fix applies.", suggestedFixIds));
 		}
 		LatencyStats gateway = s.Gateway;
 		if ((object)gateway != null)
 		{
 			if (gateway.Received == 0)
 			{
-				list.Add(new NetworkFinding("gateway-silent", FindingSeverity.Warning, "O gateway não respondeu ao ping", $"{gateway.Sent} tentativas sem resposta. Alguns roteadores bloqueiam ICMP; isso sozinho não prova falta de conectividade.", suggestedFixIds));
+				list.Add(new NetworkFinding("gateway-silent", FindingSeverity.Warning, "The gateway did not answer ping", $"{gateway.Sent} attempts without a reply. Some routers block ICMP. This alone does not prove a lack of connectivity.", suggestedFixIds));
 			}
 			else
 			{
 				if (gateway.LossPercent >= 5.0)
 				{
-					list.Add(new NetworkFinding("gateway-loss", FindingSeverity.Problem, "Perda de pacotes até o gateway", $"{gateway.LossPercent:0.#}% de perda ({gateway.Received}/{gateway.Sent} respostas). Causa provável local: Wi-Fi, cabo ou roteador.", suggestedFixIds));
+					list.Add(new NetworkFinding("gateway-loss", FindingSeverity.Problem, "Packet loss to the gateway", $"{gateway.LossPercent:0.#}% loss ({gateway.Received}/{gateway.Sent} replies). Likely local cause: Wi-Fi, cable or router.", suggestedFixIds));
 				}
 				else if (gateway.LossPercent > 0.0)
 				{
-					list.Add(new NetworkFinding("gateway-loss-minor", FindingSeverity.Warning, "Perda ocasional de pacotes até o gateway", $"{gateway.LossPercent:0.#}% de perda ({gateway.Received}/{gateway.Sent} respostas). Uma medição curta não é conclusiva.", suggestedFixIds));
+					list.Add(new NetworkFinding("gateway-loss-minor", FindingSeverity.Warning, "Occasional packet loss to the gateway", $"{gateway.LossPercent:0.#}% loss ({gateway.Received}/{gateway.Sent} replies). A short measurement is not conclusive.", suggestedFixIds));
 				}
 				double? avgMs = gateway.AvgMs;
 				if (avgMs.HasValue)
@@ -99,7 +99,7 @@ public sealed class NetworkDiagnosticService
 					double valueOrDefault = avgMs.GetValueOrDefault();
 					if (valueOrDefault > 30.0)
 					{
-						list.Add(new NetworkFinding("gateway-latency", FindingSeverity.Warning, "Latência alta até o gateway", $"Média de {valueOrDefault:0.0} ms até o roteador (em rede local costuma ser bem menor). Em Wi-Fi, sinal fraco ou congestionamento podem explicar.", suggestedFixIds));
+						list.Add(new NetworkFinding("gateway-latency", FindingSeverity.Warning, "High latency to the gateway", $"Average of {valueOrDefault:0.0} ms to the router (on a local network it is usually much lower). On Wi-Fi, weak signal or congestion can explain it.", suggestedFixIds));
 					}
 				}
 				avgMs = gateway.JitterMs;
@@ -108,7 +108,7 @@ public sealed class NetworkDiagnosticService
 					double valueOrDefault2 = avgMs.GetValueOrDefault();
 					if (valueOrDefault2 > 15.0)
 					{
-						list.Add(new NetworkFinding("gateway-jitter", FindingSeverity.Warning, "Variação alta de latência (jitter) até o gateway", $"Jitter de {valueOrDefault2:0.0} ms. Pode indicar interferência no Wi-Fi ou rede local ocupada.", suggestedFixIds));
+						list.Add(new NetworkFinding("gateway-jitter", FindingSeverity.Warning, "High latency variation (jitter) to the gateway", $"Jitter of {valueOrDefault2:0.0} ms. This can point to Wi-Fi interference or a busy local network.", suggestedFixIds));
 					}
 				}
 			}
@@ -118,11 +118,11 @@ public sealed class NetworkDiagnosticService
 		{
 			if (dns.Received == 0)
 			{
-				list.Add(new NetworkFinding("dns-fail", FindingSeverity.Problem, "O servidor DNS configurado não respondeu", $"{dns.Sent} consultas sem resposta. Se a conexão com o gateway está boa, limpar o cache DNS pode ajudar; renovar o DHCP é o passo seguinte.", new string[2] { "net.dns-flush", "net.dhcp-renew" }));
+				list.Add(new NetworkFinding("dns-fail", FindingSeverity.Problem, "The configured DNS server did not answer", $"{dns.Sent} queries without a reply. If the gateway connection is good, flushing the DNS cache can help. Renewing DHCP is the next step.", new string[2] { "net.dns-flush", "net.dhcp-renew" }));
 			}
 			else if (dns.Received < dns.Sent)
 			{
-				list.Add(new NetworkFinding("dns-partial", FindingSeverity.Warning, "O servidor DNS perdeu consultas", $"{dns.Received}/{dns.Sent} respostas.", new string[1] { "net.dns-flush" }));
+				list.Add(new NetworkFinding("dns-partial", FindingSeverity.Warning, "The DNS server dropped queries", $"{dns.Received}/{dns.Sent} replies.", new string[1] { "net.dns-flush" }));
 			}
 			else
 			{
@@ -132,14 +132,14 @@ public sealed class NetworkDiagnosticService
 					double valueOrDefault3 = avgMs.GetValueOrDefault();
 					if (valueOrDefault3 > 100.0)
 					{
-						list.Add(new NetworkFinding("dns-slow", FindingSeverity.Warning, "Servidor DNS lento", $"Média de {valueOrDefault3:0.0} ms por consulta. Use \"Comparar DNS\" para ver se outro servidor responde melhor; isso afeta a resolução de nomes, não o ping da partida.", suggestedFixIds));
+						list.Add(new NetworkFinding("dns-slow", FindingSeverity.Warning, "Slow DNS server", $"Average of {valueOrDefault3:0.0} ms per query. Use \"Compare DNS\" to see whether another server answers faster. This affects name resolution, not match ping.", suggestedFixIds));
 					}
 				}
 			}
 		}
 		else if (s.HasGateway && !s.DnsServerFound)
 		{
-			list.Add(new NetworkFinding("dns-none", FindingSeverity.Info, "Nenhum servidor DNS IPv4 encontrado no adaptador ativo", "O teste de DNS não foi executado.", suggestedFixIds));
+			list.Add(new NetworkFinding("dns-none", FindingSeverity.Info, "No IPv4 DNS server found on the active adapter", "The DNS test did not run.", suggestedFixIds));
 		}
 		foreach (VpnProxyFinding finding in s.VpnProxy.Findings)
 		{
@@ -147,10 +147,10 @@ public sealed class NetworkDiagnosticService
 			{
 			case VpnProxyCategory.VpnConnectedLikely:
 			case VpnProxyCategory.VpnPossibleUnconfirmed:
-				list.Add(new NetworkFinding("vpn", FindingSeverity.Info, "Indício de VPN", finding.Detail + " Resultados de latência refletem o caminho pela VPN.", suggestedFixIds));
+				list.Add(new NetworkFinding("vpn", FindingSeverity.Info, "Possible VPN", finding.Detail + " Latency results reflect the path through the VPN.", suggestedFixIds));
 				break;
 			case VpnProxyCategory.ProxyConfigured:
-				list.Add(new NetworkFinding("proxy", FindingSeverity.Info, "Proxy configurado", finding.Detail + " O VZN Booster não altera proxies.", suggestedFixIds));
+				list.Add(new NetworkFinding("proxy", FindingSeverity.Info, "Proxy set", finding.Detail + " VZN Booster does not change proxies.", suggestedFixIds));
 				break;
 			}
 		}

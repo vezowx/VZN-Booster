@@ -19,7 +19,7 @@ public sealed class ElevationService
 		string processPath = Environment.ProcessPath;
 		if (string.IsNullOrEmpty(processPath))
 		{
-			message = "Não foi possível identificar o executável atual para reiniciar.";
+			message = "Could not find the current executable to restart.";
 			return false;
 		}
 		string arguments = string.Empty;
@@ -28,7 +28,7 @@ public sealed class ElevationService
 			string text = Environment.GetCommandLineArgs().FirstOrDefault();
 			if (text == null || !text.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
 			{
-				message = "Para elevar durante o desenvolvimento, abra o terminal como administrador e rode o aplicativo de novo.";
+				message = "To elevate during development, open the terminal as administrator and run the app again.";
 				return false;
 			}
 			arguments = "\"" + text + "\"";
@@ -45,12 +45,12 @@ public sealed class ElevationService
 		}
 		catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
 		{
-			message = "A elevação foi cancelada no aviso do Windows (UAC). O aplicativo continua sem privilégios de administrador.";
+			message = "Elevation was cancelled in the Windows prompt (UAC). The app keeps running without administrator rights.";
 			return false;
 		}
 		catch (Win32Exception ex2)
 		{
-			message = $"Não foi possível reiniciar como administrador (código {ex2.NativeErrorCode}).";
+			message = $"Could not restart as administrator (code {ex2.NativeErrorCode}).";
 			return false;
 		}
 	}

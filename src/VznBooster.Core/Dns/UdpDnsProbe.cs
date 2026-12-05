@@ -14,7 +14,7 @@ public sealed class UdpDnsProbe : IDnsProbe
 	{
 		if (!IPAddress.TryParse(server, out IPAddress address) || address.AddressFamily != AddressFamily.InterNetwork)
 		{
-			throw new ArgumentException("O servidor DNS deve ser um endereço IPv4.", "server");
+			throw new ArgumentException("The DNS server must be an IPv4 address.", "server");
 		}
 		ushort id = (ushort)RandomNumberGenerator.GetInt32(65536);
 		byte[] array = DnsWire.BuildQuery(name, id);

@@ -10,7 +10,7 @@ namespace VznBooster.Core.Privacy;
 
 public static class DataMasker
 {
-	public const string Hidden = "[valor oculto]";
+	public const string Hidden = "[value hidden]";
 
 	private const string Stars = "******";
 
@@ -24,7 +24,7 @@ public static class DataMasker
 	{
 		if (!IPAddress.TryParse(value, out IPAddress address))
 		{
-			return "[valor oculto]";
+			return "[value hidden]";
 		}
 		if (address.AddressFamily == AddressFamily.InterNetworkV6)
 		{
@@ -55,7 +55,7 @@ public static class DataMasker
 	{
 		if (!IPAddress.TryParse(value, out IPAddress address) || address.AddressFamily != AddressFamily.InterNetworkV6)
 		{
-			return "[valor oculto]";
+			return "[value hidden]";
 		}
 		return "****:****:****:****:****:****:****:****";
 	}
@@ -64,7 +64,7 @@ public static class DataMasker
 	{
 		if (!IPAddress.TryParse(value, out IPAddress address))
 		{
-			return "[valor oculto]";
+			return "[value hidden]";
 		}
 		if (address.AddressFamily != AddressFamily.InterNetworkV6)
 		{
@@ -77,7 +77,7 @@ public static class DataMasker
 	{
 		if (new string((value ?? "").Where(Uri.IsHexDigit).ToArray()).Length != 12)
 		{
-			return "[valor oculto]";
+			return "[value hidden]";
 		}
 		return "**:**:**:**:**:**";
 	}

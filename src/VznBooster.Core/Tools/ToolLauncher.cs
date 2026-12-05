@@ -18,22 +18,22 @@ public sealed class ToolLauncher
 
 	public ToolLaunchResult Launch(string toolId)
 	{
-		ToolShortcut toolShortcut = ToolCatalog.Find(toolId) ?? throw new ArgumentException("Ferramenta desconhecida: " + toolId, "toolId");
+		ToolShortcut toolShortcut = ToolCatalog.Find(toolId) ?? throw new ArgumentException("Unknown tool: " + toolId, "toolId");
 		try
 		{
 			_start(new ProcessStartInfo(toolShortcut.Target)
 			{
 				UseShellExecute = true
 			});
-			return new ToolLaunchResult(Success: true, toolShortcut.Name + " aberto.");
+			return new ToolLaunchResult(Success: true, toolShortcut.Name + " opened.");
 		}
 		catch (Win32Exception ex)
 		{
-			return new ToolLaunchResult(Success: false, $"Não foi possível abrir {toolShortcut.Name} (código {ex.NativeErrorCode}). Ela pode não existir nesta edição do Windows.");
+			return new ToolLaunchResult(Success: false, $"Could not open {toolShortcut.Name} (code {ex.NativeErrorCode}). It may not exist in this edition of Windows.");
 		}
 		catch (InvalidOperationException)
 		{
-			return new ToolLaunchResult(Success: false, "Não foi possível abrir " + toolShortcut.Name + ".");
+			return new ToolLaunchResult(Success: false, "Could not open " + toolShortcut.Name + ".");
 		}
 	}
 }
