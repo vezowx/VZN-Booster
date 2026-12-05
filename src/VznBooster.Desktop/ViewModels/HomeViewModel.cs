@@ -276,9 +276,9 @@ public sealed class HomeViewModel : PageViewModel
 		UptimeText = FormatUptime();
 		UpdateCleanerText();
 		_loop.Start();
-		SafeAsync(RefreshDrivesAsync);
-		SafeAsync(RefreshNetworkAsync);
-		SafeAsync(RefreshActionsAsync);
+		_ = SafeAsync(RefreshDrivesAsync);
+		_ = SafeAsync(RefreshNetworkAsync);
+		_ = SafeAsync(RefreshActionsAsync);
 	}
 
 	public override void OnDeactivated()

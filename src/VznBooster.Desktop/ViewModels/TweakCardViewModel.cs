@@ -183,7 +183,7 @@ public sealed class TweakCardViewModel : ObservableObject
 			}
 			_pendingToggleState = value;
 			OnPropertyChanged("IsToggleOn");
-			ToggleAsync(value);
+			_ = ToggleAsync(value);
 		}
 	}
 

@@ -157,7 +157,7 @@ public sealed class TweakerViewModel : PageViewModel
 
 	public override void OnActivated()
 	{
-		RefreshSafeAsync();
+		_ = RefreshSafeAsync();
 	}
 
 	private async Task RefreshSafeAsync()
