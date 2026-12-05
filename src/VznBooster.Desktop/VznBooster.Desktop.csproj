@@ -22,8 +22,6 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Atualizações automáticas. Manter a MESMA versão da ferramenta vpk (veja publicar\Publicar-Velopack.ps1). -->
-    <PackageReference Include="PWFAuth" Version="1.7.0" />
-    <AssemblyMetadata Include="PwfAppSecret" Value="$(PwfAppSecret)" />
     <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
   <ItemGroup>

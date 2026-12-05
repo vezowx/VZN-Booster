@@ -22,6 +22,11 @@ public sealed class TrExtension : MarkupExtension
 
 	public override object ProvideValue(IServiceProvider serviceProvider)
 	{
+		// With a single language the text never changes, so skip the binding entirely.
+		if (Strings.Languages.Count == 1)
+		{
+			return Loc.T(Key);
+		}
 		return new Binding("[" + Key + "]")
 		{
 			Source = Loc.Instance,

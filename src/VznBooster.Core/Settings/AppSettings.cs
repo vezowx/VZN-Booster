@@ -50,7 +50,7 @@ public sealed record AppSettings
 		MonitorIntervalSeconds = Math.Clamp(MonitorIntervalSeconds, 1, 10),
 		RevealMode = Enum.IsDefined(RevealMode) ? RevealMode : RevealMode.AutoHideAfterDelay,
 		UpdateMode = Enum.IsDefined(UpdateMode) ? UpdateMode : UpdateMode.Ask,
-		Language = Language is "pt-BR" or "en" or "auto" ? Language : "en",
+		Language = string.IsNullOrWhiteSpace(Language) ? "en" : Language.Trim(),
 		CustomGameProfiles = (CustomGameProfiles ?? Array.Empty<CustomGameProfileSetting>())
 			.Where(p => p is not null && !string.IsNullOrWhiteSpace(p.Id) && !string.IsNullOrWhiteSpace(p.Name) && !string.IsNullOrWhiteSpace(p.Host))
 			.Take(20)

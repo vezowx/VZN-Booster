@@ -6,15 +6,6 @@
       <TextBlock Style="{StaticResource Muted}" Margin="0,5,0,26" Text="{loc:Tr Settings.Subtitle}" />
       <Border Style="{StaticResource Card}">
         <StackPanel>
-          <TextBlock Style="{StaticResource SectionTitle}" Text="{loc:Tr Settings.Language.Title}" />
-          <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,12" Text="{loc:Tr Settings.Language.Desc}" />
-          <RadioButton Style="{StaticResource OptionRadio}" GroupName="Language" IsChecked="{Binding IsLangAuto, Mode=TwoWay}" Content="{loc:Tr Settings.Language.Auto}" />
-          <RadioButton Style="{StaticResource OptionRadio}" GroupName="Language" IsChecked="{Binding IsLangPt, Mode=TwoWay}" Content="{loc:Tr Settings.Language.Pt}" />
-          <RadioButton Style="{StaticResource OptionRadio}" GroupName="Language" IsChecked="{Binding IsLangEn, Mode=TwoWay}" Content="{loc:Tr Settings.Language.En}" />
-        </StackPanel>
-      </Border>
-      <Border Style="{StaticResource Card}">
-        <StackPanel>
           <TextBlock Style="{StaticResource SectionTitle}" Text="{loc:Tr Settings.Startup.Title}" />
           <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,16" Text="{loc:Tr Settings.Startup.Desc}" />
           <CheckBox Style="{StaticResource ToggleSwitch}" Content="{loc:Tr Settings.StartWithWindows}" IsChecked="{Binding StartWithWindows, Mode=TwoWay}" />

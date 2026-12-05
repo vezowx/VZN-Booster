@@ -50,60 +50,6 @@ public sealed class SettingsViewModel : PageViewModel
 		}
 	}
 
-	public bool IsLangAuto
-	{
-		get
-		{
-			return Current.Language == "auto";
-		}
-		set
-		{
-			if (value)
-			{
-				Apply((AppSettings s) => s with
-				{
-					Language = "auto"
-				});
-			}
-		}
-	}
-
-	public bool IsLangPt
-	{
-		get
-		{
-			return Current.Language == "pt-BR";
-		}
-		set
-		{
-			if (value)
-			{
-				Apply((AppSettings s) => s with
-				{
-					Language = "pt-BR"
-				});
-			}
-		}
-	}
-
-	public bool IsLangEn
-	{
-		get
-		{
-			return Current.Language == "en";
-		}
-		set
-		{
-			if (value)
-			{
-				Apply((AppSettings s) => s with
-				{
-					Language = "en"
-				});
-			}
-		}
-	}
-
 	public bool IsUpdateAsk
 	{
 		get
@@ -443,8 +389,5 @@ public sealed class SettingsViewModel : PageViewModel
 		OnPropertyChanged("IsUpdateAsk");
 		OnPropertyChanged("IsUpdateAuto");
 		OnPropertyChanged("IsUpdateOff");
-		OnPropertyChanged("IsLangAuto");
-		OnPropertyChanged("IsLangPt");
-		OnPropertyChanged("IsLangEn");
 	}
 }

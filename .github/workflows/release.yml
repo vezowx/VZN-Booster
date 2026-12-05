@@ -1,11 +1,11 @@
-# Publicação automática: crie uma tag "v1.0.0" e o GitHub Actions compila, testa,
-# empacota com Velopack e publica a release — os usuários recebem a atualização sozinhos.
+# Builds, tests, packs and publishes a release when a tag like v1.6.0 is pushed.
 #
-# Uso:
-#   git tag v1.0.0
-#   git push origin v1.0.0
+#   git tag v1.6.0
+#   git push origin v1.6.0
 #
-# Pré-requisito: nenhum segredo extra — usa o GITHUB_TOKEN automático do repositório.
+# Installed copies of the app read updates from the feed repository (FEED_REPO below).
+# Writing to another repository needs a token: add a fine-grained personal access token with
+# "Contents: read and write" on that repository as the secret UPDATES_REPO_TOKEN.
 
 name: Release
 
@@ -14,10 +14,15 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: write   # necessário para criar a release
+  contents: write
+
+env:
+  FEED_REPO: vezowx/VZN-Booster-Updates
+  VPK_VERSION: "1.2.161"
+  HAS_FEED_TOKEN: ${{ secrets.UPDATES_REPO_TOKEN != '' }}
 
 jobs:
-  build:
+  release:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,40 +31,55 @@ jobs:
         with:
           dotnet-version: "8.0.x"
 
-      - name: Extrai a versão da tag
-        id: versao
-        run: echo "valor=${GITHUB_REF_NAME#v}" >> $env:GITHUB_OUTPUT
+      - name: Read version from tag
+        id: version
         shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart('v')
+          if ($version -notmatch '^\d+\.\d+\.\d+([-.][0-9A-Za-z.-]+)?$') { throw "Tag '${{ github.ref_name }}' is not a version like v1.6.0." }
+          "value=$version" >> $env:GITHUB_OUTPUT
 
-      - name: Testes do núcleo
+      - name: Test
         run: dotnet test tests/VznBooster.Core.Tests/VznBooster.Core.Tests.csproj -c Release --nologo
 
       - name: Publish (win-x64, self-contained)
-        run: |
-          dotnet publish src/VznBooster.Desktop/VznBooster.Desktop.csproj `
-            -c Release -r win-x64 --self-contained true `
-            -p:Version=${{ steps.versao.outputs.valor }} -p:DebugType=none -p:DebugSymbols=false `
-            -p:PwfAppSecret=${{ secrets.PWF_APP_SECRET }} `
-            -o publicar/publicado --nologo
         shell: pwsh
+        run: >
+          dotnet publish src/VznBooster.Desktop/VznBooster.Desktop.csproj
+          -c Release -r win-x64 --self-contained true
+          -p:Version=${{ steps.version.outputs.value }} -p:DebugType=none -p:DebugSymbols=false
+          -o artifacts/publish --nologo
 
-      - name: Instala o vpk
-        run: dotnet tool install -g vpk --version 1.2.161
+      - name: Install vpk
+        run: dotnet tool install -g vpk --version ${{ env.VPK_VERSION }}
 
-      - name: Empacota com Velopack
-        run: |
-          vpk pack --packId VZN.VznBooster --packVersion ${{ steps.versao.outputs.valor }} `
-            --packDir publicar/publicado --outputDir publicar/releases `
-            --mainExe VznBooster.exe --packTitle "VZN Booster" --packAuthors "VZN" `
-            --icon src/VznBooster.Desktop/VznBooster.ico
+      - name: Download previous release (for delta packages)
         shell: pwsh
+        run: vpk download github --repoUrl https://github.com/${{ env.FEED_REPO }} --outputDir artifacts/releases
 
-      - name: Publica a release no GitHub
+      - name: Pack with Velopack
+        shell: pwsh
+        run: >
+          vpk pack --packId VZN.VznBooster --packVersion ${{ steps.version.outputs.value }}
+          --packDir artifacts/publish --outputDir artifacts/releases --runtime win-x64
+          --mainExe VznBooster.exe --packTitle "VZN Booster" --packAuthors "VZN"
+          --icon src/VznBooster.Desktop/VznBooster.ico
+
+      - name: Upload to the update feed
+        if: env.HAS_FEED_TOKEN == 'true'
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          vpk upload github --repoUrl ${{ github.serverUrl }}/${{ github.repository }} `
-            --token $env:GITHUB_TOKEN --publish `
-            --releaseName "VZN Booster ${{ steps.versao.outputs.valor }}" `
-            --tag ${{ github.ref_name }} --outputDir publicar/releases
+          UPDATES_REPO_TOKEN: ${{ secrets.UPDATES_REPO_TOKEN }}
         shell: pwsh
+        run: >
+          vpk upload github --repoUrl https://github.com/${{ env.FEED_REPO }}
+          --token $env:UPDATES_REPO_TOKEN --publish
+          --releaseName "VZN Booster ${{ steps.version.outputs.value }}"
+          --tag ${{ github.ref_name }} --outputDir artifacts/releases
+
+      - name: Attach installer to this repository's release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem artifacts/releases -File | Where-Object { $_.Name -like '*Setup.exe' -or $_.Name -like '*Portable.zip' } | ForEach-Object { $_.FullName }
+          gh release create "${{ github.ref_name }}" $files --repo "${{ github.repository }}" --title "VZN Booster ${{ steps.version.outputs.value }}" --generate-notes

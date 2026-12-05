@@ -134,6 +134,12 @@ public sealed class MainViewModel : ObservableObject
 		}
 	}
 
+	/// <summary>Stops the active page's timers and sensors before the app exits.</summary>
+	public void Shutdown()
+	{
+		CurrentPage?.OnDeactivated();
+	}
+
 	private void OnLanguageChanged()
 	{
 		foreach (NavGroupViewModel group in Groups)
