@@ -51,6 +51,12 @@ public sealed class TweakCardViewModel : ObservableObject
 
 	public bool HasCompatibilityNote => !string.IsNullOrWhiteSpace(Definition.CompatibilityNote);
 
+	public string RegistrySummary => Definition.RegistrySummary;
+
+	public string? Source => Definition.Source is null ? null : "Documented in: " + Definition.Source;
+
+	public bool HasSource => Definition.Source is not null;
+
 	public string RiskKey => Definition.Risk.ToString();
 
 	public string RiskText => Definition.Risk switch
@@ -83,7 +89,7 @@ public sealed class TweakCardViewModel : ObservableObject
 			{
 				return "No administrator rights needed (changes only your user).";
 			}
-			return "Requires administrator rights.";
+			return "Requires administrator rights: it sets a user policy, which standard accounts can't write.";
 		}
 	}
 

@@ -73,6 +73,7 @@
             <Border Style="{StaticResource Card}">
               <StackPanel>
                 <TextBlock Style="{StaticResource SectionTitle}" Text="{Binding Title}" />
+                <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,6,0,0" Text="{Binding Note}" Visibility="{Binding HasNote, Converter={StaticResource BoolToVis}}" />
                 <ItemsControl ItemsSource="{Binding Cards}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate>
@@ -117,6 +118,11 @@
                               <TextBlock Style="{StaticResource Muted}" Margin="0,0,0,6" Text="{Binding AdminText}" />
                               <TextBlock Style="{StaticResource Muted}" Margin="0,0,0,6" Text="{Binding ReversibleText}" />
                               <TextBlock Style="{StaticResource Muted}" Margin="0,0,0,6" Text="{Binding CompatibilityNote}" Visibility="{Binding HasCompatibilityNote, Converter={StaticResource BoolToVis}}" />
+                              <TextBlock Style="{StaticResource Muted}" Margin="0,0,0,6" TextWrapping="Wrap">
+                                <Run Text="Registry: " Foreground="{StaticResource TextBrush}" />
+                                <Run Text="{Binding RegistrySummary, Mode=OneWay}" />
+                              </TextBlock>
+                              <TextBlock Style="{StaticResource Muted}" Margin="0,0,0,6" TextWrapping="Wrap" Text="{Binding Source}" Visibility="{Binding HasSource, Converter={StaticResource BoolToVis}}" />
                             </StackPanel>
                           </StackPanel>
                           <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Top" HorizontalAlignment="Right">

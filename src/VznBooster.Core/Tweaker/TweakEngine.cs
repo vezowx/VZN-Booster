@@ -27,8 +27,11 @@ public sealed class TweakEngine
 
 	private readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
 
-	public TweakEngine(IRegistryAccessor registry, BackupStore backups, IOperationLog log, Func<int>? windowsBuild = null, Func<TweakHardwareInfo>? hardwareInfo = null)
+	private readonly Func<bool> _isElevated;
+
+	public TweakEngine(IRegistryAccessor registry, BackupStore backups, IOperationLog log, Func<int>? windowsBuild = null, Func<TweakHardwareInfo>? hardwareInfo = null, Func<bool>? isElevated = null)
 	{
+		_isElevated = isElevated ?? (() => false);
 		_registry = registry ?? throw new ArgumentNullException("registry");
 		_backups = backups ?? throw new ArgumentNullException("backups");
 		_log = log ?? throw new ArgumentNullException("log");
@@ -108,6 +111,14 @@ public sealed class TweakEngine
 		if (!IsApplicable(def, out string reason))
 		{
 			return Result(TweakResultKind.Refused, reason ?? "Tweak not available on this Windows.");
+		}
+		if (def.Retired)
+		{
+			return Result(TweakResultKind.Refused, "This tweak was replaced by a newer version. It can only be undone. Nothing was changed.");
+		}
+		if (def.NeedsAdmin && !_isElevated())
+		{
+			return Result(TweakResultKind.Refused, "This tweak sets a user policy, which needs administrator rights. Restart VZN Booster as administrator from Settings. Nothing was changed.");
 		}
 		await _gate.WaitAsync(ct).ConfigureAwait(continueOnCapturedContext: false);
 		try
@@ -221,6 +232,10 @@ public sealed class TweakEngine
 			if ((object)def == null)
 			{
 				return Result(TweakResultKind.Refused, "This backup belongs to a tweak that is no longer in the catalog.");
+			}
+			if (def.NeedsAdmin && !_isElevated())
+			{
+				return Result(TweakResultKind.Refused, "Undoing this tweak changes a user policy, which needs administrator rights. Restart VZN Booster as administrator from Settings. Nothing was changed.");
 			}
 			if (!rec.Status.StartsWith("Applied", StringComparison.Ordinal))
 			{

@@ -45,8 +45,8 @@ public partial class App : Application
 		var log = new JsonlOperationLog(Path.Combine(DataDirectory, "logs", "operations.jsonl"));
 		var backups = new BackupStore(Path.Combine(DataDirectory, "backups"));
 		var hardwareInfo = new TweakHardwareInfoProvider();
-		var tweaks = new TweakEngine(new CurrentUserRegistry(), backups, log, null, hardwareInfo.Get);
 		var elevation = new ElevationService();
+		var tweaks = new TweakEngine(new CurrentUserRegistry(), backups, log, null, hardwareInfo.Get, () => elevation.IsElevated);
 		var updates = new UpdateService();
 		var executor = new SystemOperationExecutor(new ProcessCommandRunner(), log, () => elevation.IsElevated);
 		var dns = new DnsChangeService(executor, backups, new SystemAdapterSource());

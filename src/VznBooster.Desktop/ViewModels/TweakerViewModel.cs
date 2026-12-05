@@ -130,13 +130,14 @@ public sealed class TweakerViewModel : PageViewModel
 		{
 			tweakerViewModel.Services.Navigate("Startup");
 		});
-		List<TweakCardViewModel> source = TweakCatalog.All.Select((TweakDefinition t) => new TweakCardViewModel(t, tweakerViewModel, services2.ReportError)).ToList();
+		List<TweakCardViewModel> source = TweakCatalog.Visible.Select((TweakDefinition t) => new TweakCardViewModel(t, tweakerViewModel, services2.ReportError)).ToList();
 		foreach (string category in TweakCatalog.CategoryOrder)
 		{
 			List<TweakCardViewModel> list = source.Where((TweakCardViewModel c) => c.Definition.Category == category).ToList();
-			if (list.Count > 0)
+			TweakCatalog.CategoryNotes.TryGetValue(category, out string note);
+			if (list.Count > 0 || note != null)
 			{
-				Groups.Add(new TweakGroupViewModel(category, list));
+				Groups.Add(new TweakGroupViewModel(category, list, list.Count == 0 ? note : null));
 			}
 		}
 		Profiles.Add(new ProfileItem(_recommended, new RelayCommand(delegate

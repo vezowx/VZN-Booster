@@ -9,9 +9,15 @@ public sealed class TweakGroupViewModel
 
 	public ObservableCollection<TweakCardViewModel> Cards { get; }
 
-	public TweakGroupViewModel(string title, IEnumerable<TweakCardViewModel> cards)
+	/// <summary>Why the category has no tweak, and where to go instead.</summary>
+	public string? Note { get; }
+
+	public bool HasNote => !string.IsNullOrWhiteSpace(Note);
+
+	public TweakGroupViewModel(string title, IEnumerable<TweakCardViewModel> cards, string? note = null)
 	{
 		Title = title;
 		Cards = new ObservableCollection<TweakCardViewModel>(cards);
+		Note = note;
 	}
 }
