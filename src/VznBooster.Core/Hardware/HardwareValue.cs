@@ -4,7 +4,7 @@ public sealed record HardwareValue(string Label, string Value, ValueSource Sourc
 {
 	public string SourceText => Source switch
 	{
-		ValueSource.Measured => "medido", 
+		ValueSource.Measured => "measured", 
 		ValueSource.SystemReported => "reported by the system", 
 		_ => "unavailable", 
 	};

@@ -310,7 +310,7 @@ public class NetworkCaptureAndFixTests
         Assert.True(o.Entry.RestartRequired);
         Assert.Null(o.Before);
         Assert.Null(o.After);
-        Assert.Contains("RESTART", o.Summary);
+        Assert.Contains("Restart", o.Summary);
         Assert.Equal(0, rig.Ping.Calls);
     }
 

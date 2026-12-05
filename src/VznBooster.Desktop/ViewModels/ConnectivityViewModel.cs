@@ -217,6 +217,19 @@ public sealed class ConnectivityViewModel : ObservableObject
 		{
 			list.Add("This fix needs a computer RESTART to take full effect. There is no before and after comparison now.");
 		}
+		if (id == "net.ip-reset")
+		{
+			var staticAdapters = await Task.Run(() => NetworkAdapterReader.ReadAll()
+				.Where(a => a.Status == "Up" && a.IPv4DhcpEnabled == false)
+				.Select(a => a.Name)
+				.ToList());
+			if (staticAdapters.Count > 0)
+			{
+				list.Add("These adapters use a static IPv4 address, which this reset clears: " + string.Join(", ", staticAdapters)
+					+ ". Write down their IP, gateway and DNS settings first (Network > Adapters, or ipconfig /all) so you can enter them again.");
+			}
+			list.Add("On Windows 10 and 11 this command often reports one component as \"failed\" with access denied. That key is protected by Windows. The app reads each line and reports a partial result instead of a plain failure.");
+		}
 		if (id == "net.dns-flush" || id == "net.dhcp-renew")
 		{
 			list.Add("If the connection drops for a few seconds, wait. The app measures again after a short pause.");
@@ -231,16 +244,25 @@ public sealed class ConnectivityViewModel : ObservableObject
 		try
 		{
 			_services.SetStatus("Running: " + name + "…");
-			FixOutcome fixOutcome = await _fixes.ApplyAsync(id, userConfirmed: true);
-			string value = fixOutcome.Entry.Result switch
+			FixOutcome outcome = await _fixes.ApplyAsync(id, userConfirmed: true);
+			var text = new System.Text.StringBuilder();
+			text.Append(name).Append(": ").Append(outcome.Headline).Append('.').Append('\n').Append(outcome.Summary);
+			var failedSteps = outcome.Steps?.Where(st => !st.Ok).ToList();
+			if (failedSteps is { Count: > 0 })
 			{
-				OperationResult.Success => "command finished", 
-				OperationResult.Refused => "recusado", 
-				OperationResult.Cancelled => "cancelado", 
-				_ => "falhou", 
-			};
-			FixResult = $"{name}: {value}.\n{fixOutcome.Summary}";
-			_services.SetStatus((fixOutcome.Entry.Result == OperationResult.Success) ? "Fix ran. See the measured numbers." : "The fix did not complete.");
+				text.Append("\nNot reset:");
+				foreach (ResetStep step in failedSteps)
+				{
+					text.Append("\n  • ").Append(step.Text);
+				}
+			}
+			FixResult = text.ToString();
+			_services.SetStatus(outcome.Status switch
+			{
+				FixStatus.Success => "Fix ran. See the result below.",
+				FixStatus.PartialSuccess => "Fix partly completed. Restart the computer to finish.",
+				_ => "The fix did not complete. See the reason below."
+			});
 		}
 		finally
 		{

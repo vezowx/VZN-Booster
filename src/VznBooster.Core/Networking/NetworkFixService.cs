@@ -25,35 +25,81 @@ public sealed class NetworkFixService
 		_settle = settle ?? TimeSpan.FromSeconds(4.0);
 	}
 
-	public async Task<FixOutcome> ApplyAsync(string fixId, bool userConfirmed, CancellationToken ct = default(CancellationToken))
+	/// <summary>Fixes that reset the network stack. Their output needs <see cref="NetshResetAnalyzer"/>.</summary>
+	public static bool IsStackReset(string fixId) => fixId is "net.ip-reset" or "net.winsock-reset";
+
+	public async Task<FixOutcome> ApplyAsync(string fixId, bool userConfirmed, CancellationToken ct = default)
 	{
-		if (!FixIds.Contains(fixId) || !OperationCatalog.TryGet(fixId, out AllowedOperation op))
+		if (!FixIds.Contains(fixId) || !OperationCatalog.TryGet(fixId, out AllowedOperation? op))
 		{
-			throw new ArgumentException("Unknown fix: " + fixId, "fixId");
+			throw new ArgumentException("Unknown fix: " + fixId, nameof(fixId));
 		}
-		ConnectionSnapshot before = null;
+		ConnectionSnapshot? before = null;
 		if (userConfirmed && !op.RequiresRestart)
 		{
-			before = await _diagnostics.CaptureAsync(ct).ConfigureAwait(continueOnCapturedContext: false);
+			before = await _diagnostics.CaptureAsync(ct).ConfigureAwait(false);
 		}
-		OperationLogEntry entry = await _executor.ExecuteAsync(fixId, userConfirmed, null, ct).ConfigureAwait(continueOnCapturedContext: false);
-		if (entry.Result != 0)
+		OperationLogEntry entry = await _executor.ExecuteAsync(fixId, userConfirmed, null, ct).ConfigureAwait(false);
+
+		if (IsStackReset(fixId))
 		{
-			return new FixOutcome(entry, before, null, entry.Result switch
+			ResetDiagnosis d = NetshResetAnalyzer.Analyze(entry);
+			return new FixOutcome(entry, null, null, d.Detail, d.Status, d.Headline, d.Steps);
+		}
+
+		if (entry.Result != OperationResult.Success)
+		{
+			FixStatus status = StatusOf(entry);
+			string summary = status switch
 			{
-				OperationResult.Refused => entry.StdErr ?? "The operation was refused.", 
-				OperationResult.Cancelled => "The operation was cancelled.", 
-				_ => ("The command did not complete successfully. " + entry.StdErr).Trim(), 
-			});
+				FixStatus.NotElevated => "This fix requires administrator rights. Use Settings > Restart as administrator. Nothing was changed.",
+				FixStatus.NotConfirmed => "The fix was not confirmed. Nothing was changed.",
+				FixStatus.Cancelled => "The operation was cancelled.",
+				FixStatus.TimedOut => "The command did not finish in time and was stopped.",
+				FixStatus.MissingExecutable => entry.StdErr ?? "The program for this fix was not found.",
+				_ => ($"The command did not complete successfully{(entry.ExitCode is { } c ? $" (exit code {c})" : "")}. " + (entry.StdErr ?? string.Empty)).Trim()
+			};
+			return new FixOutcome(entry, before, null, summary, status, Headline(status));
 		}
 		if (op.RequiresRestart)
 		{
-			return new FixOutcome(entry, null, null, "The command finished. This fix only takes full effect after you RESTART the computer, so there is no before and after comparison now.");
+			return new FixOutcome(entry, null, null,
+				"The command finished. This fix only takes full effect after you RESTART the computer, so there is no before and after comparison now.",
+				FixStatus.Success, Headline(FixStatus.Success));
 		}
-		await Task.Delay(_settle, ct).ConfigureAwait(continueOnCapturedContext: false);
-		ConnectionSnapshot after = await _diagnostics.CaptureAsync(ct).ConfigureAwait(continueOnCapturedContext: false);
-		return new FixOutcome(entry, before, after, Compare(before, after));
+		await Task.Delay(_settle, ct).ConfigureAwait(false);
+		ConnectionSnapshot after = await _diagnostics.CaptureAsync(ct).ConfigureAwait(false);
+		return new FixOutcome(entry, before, after, Compare(before, after), FixStatus.Success, Headline(FixStatus.Success));
 	}
+
+	private static FixStatus StatusOf(OperationLogEntry e) => e.Failure switch
+	{
+		OperationFailure.NotElevated => FixStatus.NotElevated,
+		OperationFailure.NotConfirmed => FixStatus.NotConfirmed,
+		OperationFailure.Cancelled => FixStatus.Cancelled,
+		OperationFailure.TimedOut => FixStatus.TimedOut,
+		OperationFailure.MissingExecutable => FixStatus.MissingExecutable,
+		_ => e.Result switch
+		{
+			OperationResult.Success => FixStatus.Success,
+			OperationResult.Cancelled => FixStatus.Cancelled,
+			OperationResult.Refused => FixStatus.NotConfirmed,
+			_ => FixStatus.Failed
+		}
+	};
+
+	private static string Headline(FixStatus s) => s switch
+	{
+		FixStatus.Success => "Completed",
+		FixStatus.PartialSuccess => "Partly completed",
+		FixStatus.AccessDenied => "Access denied",
+		FixStatus.NotElevated => "Administrator rights needed",
+		FixStatus.MissingExecutable => "Program not found",
+		FixStatus.TimedOut => "Timed out",
+		FixStatus.Cancelled => "Cancelled",
+		FixStatus.NotConfirmed => "Not run",
+		_ => "Failed"
+	};
 
 	public static string Compare(ConnectionSnapshot? before, ConnectionSnapshot? after)
 	{

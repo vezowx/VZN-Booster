@@ -572,8 +572,8 @@ public static class HardwareInventoryFullReader
 		{
 			GpuSensorSnapshot gpuSensorSnapshot = snapshot.Gpus[i];
 			string text = ((snapshot.Gpus.Count > 1) ? $"GPU {i + 1} — " : "GPU — ");
-			Add(list, text + "temperatura", gpuSensorSnapshot.TempC, "°C");
-			Add(list, text + "uso", gpuSensorSnapshot.LoadPercent, "%");
+			Add(list, text + "temperature", gpuSensorSnapshot.TempC, "°C");
+			Add(list, text + "load", gpuSensorSnapshot.LoadPercent, "%");
 			Add(list, text + "frequency", gpuSensorSnapshot.CoreClockMhz, "MHz");
 			double? memoryUsedMb = gpuSensorSnapshot.MemoryUsedMb;
 			if (memoryUsedMb.HasValue)
@@ -593,7 +593,7 @@ public static class HardwareInventoryFullReader
 				}
 				list.Add(new HardwareValue(label, (string)value, ValueSource.Measured));
 			}
-			Add(list, text + "consumo", gpuSensorSnapshot.PowerW, "W", "F1");
+			Add(list, text + "power", gpuSensorSnapshot.PowerW, "W", "F1");
 		}
 		foreach (StorageSensorSnapshot item in snapshot.Storage)
 		{

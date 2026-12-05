@@ -17,41 +17,32 @@ public static class NetworkAdapterReader
 			{
 				continue;
 			}
-			List<string> list2 = new List<string>();
-			List<string> list3 = new List<string>();
-			List<string> list4 = new List<string>();
+			var dns = new List<string>();
+			var gateways = new List<string>();
+			var addresses = new List<string>();
 			int? interfaceIndex = null;
+			bool? dhcpEnabled = null;
 			try
 			{
-				IPInterfaceProperties iPProperties = networkInterface.GetIPProperties();
-				list2.AddRange(iPProperties.DnsAddresses.Select((IPAddress a) => a.ToString()));
-				list3.AddRange(iPProperties.GatewayAddresses.Select((GatewayIPAddressInformation g) => g.Address.ToString()));
-				list4.AddRange(iPProperties.UnicastAddresses.Select((UnicastIPAddressInformation a) => a.Address.ToString()));
-				interfaceIndex = iPProperties.GetIPv4Properties().Index;
+				IPInterfaceProperties props = networkInterface.GetIPProperties();
+				dns.AddRange(props.DnsAddresses.Select(a => a.ToString()));
+				gateways.AddRange(props.GatewayAddresses.Select(g => g.Address.ToString()));
+				addresses.AddRange(props.UnicastAddresses.Select(a => a.Address.ToString()));
+				IPv4InterfaceProperties v4 = props.GetIPv4Properties();
+				interfaceIndex = v4.Index;
+				dhcpEnabled = v4.IsDhcpEnabled;
 			}
 			catch (NetworkInformationException)
 			{
+				// IPv4 is not enabled on this adapter. The other fields stay as read.
 			}
-			(DnsConfigSource Source, IReadOnlyList<string> Servers) tuple = DnsConfigReader.Read(networkInterface.Id);
-			DnsConfigSource item = tuple.Source;
-			IReadOnlyList<string> item2 = tuple.Servers;
-			PhysicalAddress physicalAddress = networkInterface.GetPhysicalAddress();
-			object obj;
-			if (physicalAddress != null)
-			{
-				byte[] addressBytes = physicalAddress.GetAddressBytes();
-				if (addressBytes != null && addressBytes.Length > 0)
-				{
-					obj = string.Join(':', addressBytes.Select((byte b) => b.ToString("X2")));
-					goto IL_0161;
-				}
-			}
-			obj = null;
-			goto IL_0161;
-			IL_0161:
-			string macAddress = (string)obj;
-			double? linkSpeedMbps = ((networkInterface.Speed > 0) ? new double?((double)networkInterface.Speed / 1000000.0) : null);
-			list.Add(new NetworkAdapterInfo(networkInterface.Id, networkInterface.Name, networkInterface.Description, networkInterface.NetworkInterfaceType.ToString(), networkInterface.OperationalStatus.ToString(), linkSpeedMbps, list2, list3, interfaceIndex, item, item2, macAddress, list4));
+			var (dnsSource, staticDns) = DnsConfigReader.Read(networkInterface.Id);
+			byte[]? mac = networkInterface.GetPhysicalAddress()?.GetAddressBytes();
+			string? macAddress = mac is { Length: > 0 } ? string.Join(':', mac.Select(b => b.ToString("X2"))) : null;
+			double? linkSpeedMbps = networkInterface.Speed > 0 ? networkInterface.Speed / 1_000_000.0 : null;
+			list.Add(new NetworkAdapterInfo(networkInterface.Id, networkInterface.Name, networkInterface.Description,
+				networkInterface.NetworkInterfaceType.ToString(), networkInterface.OperationalStatus.ToString(), linkSpeedMbps,
+				dns, gateways, interfaceIndex, dnsSource, staticDns, macAddress, addresses, dhcpEnabled));
 		}
 		return list;
 	}

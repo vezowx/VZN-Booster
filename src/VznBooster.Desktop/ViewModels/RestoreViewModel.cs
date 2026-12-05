@@ -131,7 +131,7 @@ public sealed class RestoreViewModel : PageViewModel
 			string text2 = text;
 			bool flag = rec.Status.StartsWith("Applied", StringComparison.Ordinal);
 			string dnsId = rec.Id;
-			string label = value3 ?? "adaptador";
+			string label = value3 ?? "adapter";
 			ICommand restoreCommand = new AsyncRelayCommand(() => RestoreDnsAsync(dnsId, label), base.Services.ReportError, () => !_isBusy);
 			return new BackupRowViewModel(rec.Id, time, "DNS — " + label, rec.Status, "Low", "None", "Previous DNS: " + text2 + "\nProfile applied: " + (value4 ?? "?"), flag, flag ? "Requires administrator rights to restore." : "This backup can no longer be restored (already undone or failed).", restoreCommand);
 		}
