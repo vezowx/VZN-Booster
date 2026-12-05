@@ -12,7 +12,7 @@ public class DataMaskerPrivacyTests
     {
         Assert.Equal("****:****:****:****:****:****:****:****", DataMasker.MaskIPv6("2804:14c:1234::1"));
         Assert.Equal("****:****:****:****:****:****:****:****", DataMasker.MaskAddress("fe80::1%12"));
-        Assert.Equal("[valor oculto]", DataMasker.MaskIPv6("192.168.0.1"));
+        Assert.Equal("[value hidden]", DataMasker.MaskIPv6("192.168.0.1"));
     }
 
     [Fact]
@@ -68,9 +68,9 @@ public class AppSettingsTests
     [Fact]
     public void Normalize_limita_valores()
     {
-        var n = (AppSettings.Default with { RevealSeconds = 9999, MonitorIntervalSeconds = 0 }).Normalize();
+        var n = (AppSettings.Default with { RevealSeconds = 9999, MonitorIntervalMs = 0 }).Normalize();
         Assert.Equal(300, n.RevealSeconds);
-        Assert.Equal(1, n.MonitorIntervalSeconds);
+        Assert.Equal(AppSettings.DefaultMonitorIntervalMs, n.MonitorIntervalMs);
         Assert.Equal(5, (AppSettings.Default with { RevealSeconds = 1 }).Normalize().RevealSeconds);
     }
 

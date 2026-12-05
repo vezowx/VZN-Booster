@@ -1,76 +1,70 @@
+using System;
+using System.Threading.Tasks;
 using Velopack;
 using Velopack.Sources;
 
 namespace VznBooster.Desktop.Services;
 
-public enum UpdateCheckStatus { UpdateAvailable, UpToDate, NotInstalled, Failed }
-
-public sealed record UpdateCheckResult(UpdateCheckStatus Status, UpdateInfo? Info, string? ErrorMessage)
-{
-    public string? NewVersion => Info?.TargetFullRelease.Version.ToString();
-}
-
-/// <summary>
-/// Atualizações automáticas via Velopack, hospedadas no GitHub Releases do projeto.
-/// A verificação NUNCA derruba o aplicativo: qualquer falha (sem internet, limite da API do GitHub,
-/// execução fora do Setup) vira um resultado de falha e é tratada pela interface.
-/// Em desenvolvimento ("dotnet run"), o app não está instalado pelo Velopack: o status é NotInstalled
-/// e nenhuma atualização é oferecida.
-/// </summary>
 public sealed class UpdateService
 {
-    // TODO: trocar pela URL do SEU repositório no GitHub (mesmo usada no Publicar-Velopack.ps1).
-    public const string RepositoryUrl = "https://github.com/vezowx/VZN-Booster";
+	public const string RepositoryUrl = "https://github.com/vezowx/VZN-Booster-Updates";
 
-    private readonly Func<IUpdateSource> _sourceFactory;
+	private readonly Func<IUpdateSource> _sourceFactory;
 
-    public UpdateService(string? repositoryUrl = null, Func<IUpdateSource>? sourceFactory = null)
-    {
-        _sourceFactory = sourceFactory
-            ?? (() => new GithubSource(repositoryUrl ?? RepositoryUrl, accessToken: null, prerelease: false));
-    }
+	public bool IsInstalled
+	{
+		get
+		{
+			try
+			{
+				return new UpdateManager(_sourceFactory()).IsInstalled;
+			}
+			catch (Exception)
+			{
+				return false;
+			}
+		}
+	}
 
-    /// <summary>True quando o app foi instalado pelo Setup do Velopack (não é o caso em "dotnet run").</summary>
-    public bool IsInstalled
-    {
-        get
-        {
-            try { return new UpdateManager(_sourceFactory()).IsInstalled; }
-            catch (Exception) { return false; }
-        }
-    }
+	public UpdateService(string? repositoryUrl = null, Func<IUpdateSource>? sourceFactory = null) : base()
+	{
+		string repositoryUrl2 = repositoryUrl;
+		_sourceFactory = sourceFactory ?? ((Func<IUpdateSource>)(() => new GithubSource(repositoryUrl2 ?? "https://github.com/vezowx/VZN-Booster-Updates", null, prerelease: false)));
+	}
 
-    public async Task<UpdateCheckResult> CheckAsync()
-    {
-        try
-        {
-            var manager = new UpdateManager(_sourceFactory());
-            if (!manager.IsInstalled) return new UpdateCheckResult(UpdateCheckStatus.NotInstalled, null, null);
-            var info = await manager.CheckForUpdatesAsync().ConfigureAwait(false);
-            return info is null
-                ? new UpdateCheckResult(UpdateCheckStatus.UpToDate, null, null)
-                : new UpdateCheckResult(UpdateCheckStatus.UpdateAvailable, info, null);
-        }
-        catch (Exception ex)
-        {
-            // Atualização é conveniência, nunca requisito: sem internet, rate limit do GitHub,
-            // release malformada etc. viram uma mensagem, não uma exceção.
-            return new UpdateCheckResult(UpdateCheckStatus.Failed, null, ex.Message);
-        }
-    }
+	public async Task<UpdateCheckResult> CheckAsync()
+	{
+		try
+		{
+			UpdateManager updateManager = new UpdateManager(_sourceFactory());
+			if (!updateManager.IsInstalled)
+			{
+				return new UpdateCheckResult(UpdateCheckStatus.NotInstalled, null, null);
+			}
+			UpdateInfo updateInfo = await updateManager.CheckForUpdatesAsync().ConfigureAwait(continueOnCapturedContext: false);
+			return (updateInfo == null) ? new UpdateCheckResult(UpdateCheckStatus.UpToDate, null, null) : new UpdateCheckResult(UpdateCheckStatus.UpdateAvailable, updateInfo, null);
+		}
+		catch (Exception ex)
+		{
+			return new UpdateCheckResult(UpdateCheckStatus.Failed, null, ex.Message);
+		}
+	}
 
-    public async Task DownloadAsync(UpdateInfo info, Action<int> progress)
-    {
-        ArgumentNullException.ThrowIfNull(info);
-        var manager = new UpdateManager(_sourceFactory());
-        await manager.DownloadUpdatesAsync(info, progress).ConfigureAwait(false);
-    }
+	public async Task DownloadAsync(UpdateInfo info, Action<int> progress)
+	{
+		ArgumentNullException.ThrowIfNull(info, "info");
+		await new UpdateManager(_sourceFactory()).DownloadUpdatesAsync(info, progress).ConfigureAwait(continueOnCapturedContext: false);
+	}
 
-    /// <summary>Aplica a atualização baixada e reinicia o aplicativo já na versão nova. Não retorna.</summary>
-    public void ApplyAndRestart(UpdateInfo info)
-    {
-        ArgumentNullException.ThrowIfNull(info);
-        var manager = new UpdateManager(_sourceFactory());
-        manager.ApplyUpdatesAndRestart(info);
-    }
+	public void ApplyAndRestart(UpdateInfo info)
+	{
+		ArgumentNullException.ThrowIfNull(info, "info");
+		new UpdateManager(_sourceFactory()).ApplyUpdatesAndRestart(info);
+	}
+
+	public void ApplyOnExit(UpdateInfo info)
+	{
+		ArgumentNullException.ThrowIfNull(info, "info");
+		new UpdateManager(_sourceFactory()).WaitExitThenApplyUpdates(info);
+	}
 }

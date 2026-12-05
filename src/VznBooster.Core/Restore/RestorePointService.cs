@@ -1,59 +1,71 @@
+using System;
+using System.Threading;
+using System.Threading.Tasks;
 using VznBooster.Core.Commands;
 using VznBooster.Core.Logging;
 
 namespace VznBooster.Core.Restore;
 
-public sealed record RestorePointOutcome(bool Success, string Message);
-
-/// <summary>
-/// Cria um ponto de restauração do Windows (Checkpoint-Computer) e VERIFICA contando os pontos "VZN Booster" antes e depois:
-/// o Windows pode concluir o comando sem criar nada (limite de um ponto a cada 24 horas) e isso nunca é declarado como sucesso.
-/// Exige administrador (o executor recusa e registra quando o aplicativo não está elevado).
-/// </summary>
 public sealed class RestorePointService
 {
-    private const string AdminMessage =
-        "Criar pontos de restauração exige administrador. Reinicie o VZN Booster como administrador (Configurações → Permissões) e tente de novo.";
+	private const string AdminMessage = "Creating restore points requires administrator rights. Restart VZN Booster as administrator (Settings > Permissions) and try again.";
 
-    private readonly SystemOperationExecutor _executor;
+	private readonly SystemOperationExecutor _executor;
 
-    public RestorePointService(SystemOperationExecutor executor) => _executor = executor ?? throw new ArgumentNullException(nameof(executor));
+	public RestorePointService(SystemOperationExecutor executor)
+	{
+		_executor = executor ?? throw new ArgumentNullException("executor");
+	}
 
-    public async Task<RestorePointOutcome> CreateAsync(bool userConfirmed, CancellationToken ct = default)
-    {
-        if (!userConfirmed) return new(false, "Confirmação explícita ausente; nada foi criado.");
+	public async Task<RestorePointOutcome> CreateAsync(bool userConfirmed, CancellationToken ct = default(CancellationToken))
+	{
+		if (!userConfirmed)
+		{
+			return new RestorePointOutcome(Success: false, "Explicit confirmation missing. Nothing was created.");
+		}
+		var (before, text) = await CountAsync(ct).ConfigureAwait(continueOnCapturedContext: false);
+		if (text != null)
+		{
+			return new RestorePointOutcome(Success: false, text);
+		}
+		OperationLogEntry operationLogEntry = await _executor.ExecuteAsync("restorepoint.create", userConfirmed: true, null, ct).ConfigureAwait(continueOnCapturedContext: false);
+		if (operationLogEntry.Result == OperationResult.Refused)
+		{
+			return new RestorePointOutcome(Success: false, "Creating restore points requires administrator rights. Restart VZN Booster as administrator (Settings > Permissions) and try again.");
+		}
+		if (operationLogEntry.Result != 0)
+		{
+			return new RestorePointOutcome(Success: false, $"Windows did not create the restore point ({operationLogEntry.Result}). {Short(operationLogEntry.StdErr)} " + "Check that System Protection is turned on for the Windows drive.".Trim());
+		}
+		var (num, text2) = await CountAsync(ct).ConfigureAwait(continueOnCapturedContext: false);
+		if (text2 != null)
+		{
+			return new RestorePointOutcome(Success: false, "The command finished, but the app could not verify that the restore point was created. " + text2);
+		}
+		return (num > before) ? new RestorePointOutcome(Success: true, "Restore point created and verified.") : new RestorePointOutcome(Success: false, "The command finished, but no new restore point appeared in the list. Windows usually allows one restore point every 24 hours, or System Protection may be turned off.");
+	}
 
-        var (before, beforeError) = await CountAsync(ct).ConfigureAwait(false);
-        if (beforeError is not null) return new(false, beforeError);
+	private async Task<(int Count, string? Error)> CountAsync(CancellationToken ct)
+	{
+		OperationLogEntry operationLogEntry = await _executor.ExecuteAsync("restorepoint.count", userConfirmed: false, null, ct).ConfigureAwait(continueOnCapturedContext: false);
+		if (operationLogEntry.Result == OperationResult.Refused)
+		{
+			return (Count: 0, Error: "Creating restore points requires administrator rights. Restart VZN Booster as administrator (Settings > Permissions) and try again.");
+		}
+		if (operationLogEntry.Result != 0 || !int.TryParse((operationLogEntry.StdOut ?? string.Empty).Trim(), out var result))
+		{
+			return (Count: 0, Error: "Could not query restore points (PowerShell unavailable or access denied). Nothing was created.");
+		}
+		return (Count: result, Error: null);
+	}
 
-        var create = await _executor.ExecuteAsync("restorepoint.create", true, null, ct).ConfigureAwait(false);
-        if (create.Result == OperationResult.Refused) return new(false, AdminMessage);
-        if (create.Result != OperationResult.Success)
-            return new(false, $"O Windows não criou o ponto de restauração ({create.Result}). {Short(create.StdErr)} " +
-                              "Verifique se a Proteção do Sistema está ativada para a unidade do Windows.".Trim());
-
-        var (after, afterError) = await CountAsync(ct).ConfigureAwait(false);
-        if (afterError is not null)
-            return new(false, "O comando foi concluído, mas não foi possível verificar se o ponto foi criado. " + afterError);
-
-        return after > before
-            ? new(true, "Ponto de restauração criado e verificado.")
-            : new(false, "O comando foi concluído, mas nenhum novo ponto apareceu na lista. O Windows costuma limitar a criação a um ponto a cada 24 horas, " +
-                         "ou a Proteção do Sistema pode estar desativada.");
-    }
-
-    private async Task<(int Count, string? Error)> CountAsync(CancellationToken ct)
-    {
-        var e = await _executor.ExecuteAsync("restorepoint.count", false, null, ct).ConfigureAwait(false);
-        if (e.Result == OperationResult.Refused) return (0, AdminMessage);
-        if (e.Result != OperationResult.Success || !int.TryParse((e.StdOut ?? string.Empty).Trim(), out var n))
-            return (0, "Não foi possível consultar os pontos de restauração (PowerShell indisponível ou sem acesso); nada foi criado.");
-        return (n, null);
-    }
-
-    private static string Short(string? text)
-    {
-        var t = (text ?? string.Empty).Trim();
-        return t.Length <= 200 ? t : t[..200] + "…";
-    }
+	private static string Short(string? text)
+	{
+		string text2 = (text ?? string.Empty).Trim();
+		if (text2.Length > 200)
+		{
+			return text2.Substring(0, 200) + "…";
+		}
+		return text2;
+	}
 }

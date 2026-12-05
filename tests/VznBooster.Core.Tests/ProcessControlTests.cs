@@ -123,7 +123,7 @@ public class ProcessControlTests
         ctl.CloseSucceeds = false;
         var r = await svc.CloseAsync(100, true);
         Assert.Equal(ProcessActionKind.StillRunning, r.Kind);
-        Assert.Contains("forçado", r.Message);
+        Assert.Contains("Force close", r.Message);
         Assert.DoesNotContain(ctl.Calls, c => c.StartsWith("kill"));
     }
 

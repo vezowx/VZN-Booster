@@ -1,145 +1,203 @@
+using System;
+using System.Collections.Generic;
 using System.IO;
-using System.Collections.ObjectModel;
+using System.Linq;
+using VznBooster.Core.Settings;
+using VznBooster.Desktop.Localization;
 using VznBooster.Desktop.Mvvm;
 
 namespace VznBooster.Desktop.ViewModels;
 
-public sealed class NavItemViewModel : ObservableObject
-{
-    private readonly Func<PageViewModel> _factory;
-    private readonly Action<NavItemViewModel> _onSelected;
-    private PageViewModel? _page;
-    private bool _isSelected;
-
-    public NavItemViewModel(string title, string glyph, Func<PageViewModel> factory, Action<NavItemViewModel> onSelected)
-    {
-        Title = title;
-        Glyph = glyph;
-        _factory = factory;
-        _onSelected = onSelected;
-    }
-
-    public string Title { get; }
-    public string Glyph { get; }
-    public PageViewModel Page => _page ??= _factory();
-
-    public bool IsSelected
-    {
-        get => _isSelected;
-        set { if (SetProperty(ref _isSelected, value) && value) _onSelected(this); }
-    }
-}
-
-public sealed class NavGroupViewModel
-{
-    public NavGroupViewModel(string title, IReadOnlyList<NavItemViewModel> items)
-    {
-        Title = title;
-        Items = items;
-    }
-
-    public string Title { get; }
-    public IReadOnlyList<NavItemViewModel> Items { get; }
-}
-
 public sealed class MainViewModel : ObservableObject
 {
-    private readonly AppServices _services;
-    private readonly List<NavItemViewModel> _all;
-    private PageViewModel? _currentPage;
-    private string _statusMessage = "Pronto.";
+	private static readonly Dictionary<string, string> Aliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+	{
+		["Perfomance"] = "Performance",
+		["Performance"] = "Performance",
+		["Startup"] = "Startup",
+		["Inicializacao"] = "Startup",
+		["Tools"] = "Tools",
+		["Restore"] = "Restore",
+		["Restauracao"] = "Restore",
+		["Settings"] = "Settings",
+		["Configuracoes"] = "Settings"
+	};
 
-    public MainViewModel(AppServices services)
-    {
-        _services = services;
-        services.SetStatus = s => StatusMessage = s;
-        services.Navigate = Navigate;
-        services.Settings.Changed += () =>
-        {
-            OnPropertyChanged(nameof(IsSidebarCollapsed));
-            OnPropertyChanged(nameof(ReduceAnimations));
-        };
-        ToggleSidebarCommand = new RelayCommand(ToggleSidebar);
+	private readonly AppServices _services;
 
-        NavItemViewModel Item(string title, string glyph, Func<PageViewModel> factory) => new(title, glyph, factory, OnSelected);
+	private readonly List<NavItemViewModel> _all;
 
-        Groups = new List<NavGroupViewModel>
-        {
-            new("VISÃO GERAL", new[]
-            {
-                Item("Home", "\uE80F", () => new HomeViewModel(services)),
-                Item("Desempenho", "\uE9D9", () => new PerformanceViewModel(services)),
-            }),
-            new("OTIMIZAÇÃO", new[]
-            {
-                Item("Network", "\uE774", () => new NetworkViewModel(services)),
-                Item("Cleaner", "\uE74D", () => new CleanerViewModel(services)),
-                Item("Tweaker", "\uE9E9", () => new TweakerViewModel(services)),
-            }),
-            new("SISTEMA", new[]
-            {
-                Item("Hardware", "\uE950", () => new HardwareViewModel(services)),
-                Item("Inicialização", "\uE7E8", () => new StartupViewModel(services)),
-                Item("Ferramentas", "\uE90F", () => new ToolsViewModel(services)),
-            }),
-            new("MANUTENÇÃO", new[]
-            {
-                Item("Restauração", "\uE777", () => new RestoreViewModel(services)),
-                Item("Logs", "\uE8A5", () => new LogsViewModel(services)),
-                Item("Configurações", "\uE713", () => new SettingsViewModel(services)),
-            }),
-        };
-        _all = Groups.SelectMany(g => g.Items).ToList();
+	private PageViewModel? _currentPage;
 
-        _all[0].IsSelected = true;
-        if (services.Settings.LoadWarning is { } warning) StatusMessage = warning;
-    }
+	private string _statusMessage = Loc.T("Status.Ready");
 
-    public IReadOnlyList<NavGroupViewModel> Groups { get; }
-    public RelayCommand ToggleSidebarCommand { get; }
+	public IReadOnlyList<NavGroupViewModel> Groups { get; }
 
-    public PageViewModel? CurrentPage
-    {
-        get => _currentPage;
-        private set => SetProperty(ref _currentPage, value);
-    }
+	public RelayCommand ToggleSidebarCommand { get; }
 
-    public string StatusMessage
-    {
-        get => _statusMessage;
-        set => SetProperty(ref _statusMessage, value);
-    }
+	public PageViewModel? CurrentPage
+	{
+		get
+		{
+			return _currentPage;
+		}
+		private set
+		{
+			SetProperty(ref _currentPage, value, "CurrentPage");
+		}
+	}
 
-    public bool IsSidebarCollapsed => _services.Settings.Current.SidebarCollapsed;
-    public bool ReduceAnimations => _services.Settings.Current.ReduceAnimations;
-    public string VersionText => "Versão " + (typeof(MainViewModel).Assembly.GetName().Version?.ToString(3) ?? "?");
+	public string StatusMessage
+	{
+		get
+		{
+			return _statusMessage;
+		}
+		set
+		{
+			SetProperty(ref _statusMessage, value, "StatusMessage");
+		}
+	}
 
-    private void Navigate(string title)
-    {
-        var target = _all.FirstOrDefault(i => i.Title == title);
-        if (target is not null) target.IsSelected = true;
-    }
+	public bool IsSidebarCollapsed => _services.Settings.Current.SidebarCollapsed;
 
-    private void ToggleSidebar()
-    {
-        try { _services.Settings.Update(s => s with { SidebarCollapsed = !s.SidebarCollapsed }); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _services.ReportError(ex); }
-    }
+	public bool ReduceAnimations => _services.Settings.Current.ReduceAnimations;
 
-    private void OnSelected(NavItemViewModel item)
-    {
-        foreach (var other in _all)
-            if (!ReferenceEquals(other, item)) other.IsSelected = false;
+	public bool SmoothScrollEnabled
+	{
+		get
+		{
+			if (_services.Settings.Current.SmoothScroll)
+			{
+				return !_services.Settings.Current.ReduceAnimations;
+			}
+			return false;
+		}
+	}
 
-        var previous = CurrentPage;
-        var page = item.Page;
-        if (!ReferenceEquals(previous, page))
-        {
-            previous?.OnDeactivated();
-            CurrentPage = page;
-            _services.Privacy.OnNavigated();
-            page.OnActivated();
-        }
-        StatusMessage = "Pronto.";
-    }
+	public string VersionText => Loc.T("Shell.Version", typeof(MainViewModel).Assembly.GetName().Version?.ToString(3) ?? "?");
+
+	public MainViewModel(AppServices services) : base()
+	{
+		AppServices services2 = services;
+		MainViewModel mainViewModel = this;
+		_services = services2;
+		services2.SetStatus = delegate(string s)
+		{
+			mainViewModel.StatusMessage = s;
+		};
+		services2.Navigate = Navigate;
+		services2.Settings.Changed += delegate
+		{
+			mainViewModel.OnPropertyChanged("IsSidebarCollapsed");
+			mainViewModel.OnPropertyChanged("ReduceAnimations");
+			mainViewModel.OnPropertyChanged("SmoothScrollEnabled");
+		};
+		ToggleSidebarCommand = new RelayCommand(ToggleSidebar);
+		Groups = new List<NavGroupViewModel>
+		{
+			new NavGroupViewModel("Overview", new NavItemViewModel[2]
+			{
+				Item("Home", "\ue80f", () => new HomeViewModel(services2)),
+				Item("Performance", "\ue9d9", () => new PerformanceViewModel(services2))
+			}),
+			new NavGroupViewModel("Optimization", new NavItemViewModel[3]
+			{
+				Item("Network", "\ue774", () => new NetworkViewModel(services2)),
+				Item("Cleaner", "\ue74d", () => new CleanerViewModel(services2)),
+				Item("Tweaker", "\ue9e9", () => new TweakerViewModel(services2))
+			}),
+			new NavGroupViewModel("System", new NavItemViewModel[3]
+			{
+				Item("Hardware", "\ue950", () => new HardwareViewModel(services2)),
+				Item("Startup", "\ue7e8", () => new StartupViewModel(services2)),
+				Item("Tools", "\ue90f", () => new ToolsViewModel(services2))
+			}),
+			new NavGroupViewModel("Maintenance", new NavItemViewModel[3]
+			{
+				Item("Restore", "\ue777", () => new RestoreViewModel(services2)),
+				Item("Logs", "\ue8a5", () => new LogsViewModel(services2)),
+				Item("Settings", "\ue713", () => new SettingsViewModel(services2))
+			})
+		};
+		_all = Groups.SelectMany((NavGroupViewModel g) => g.Items).ToList();
+		_all[0].IsSelected = true;
+		string loadWarning = services2.Settings.LoadWarning;
+		if (loadWarning != null)
+		{
+			StatusMessage = loadWarning;
+		}
+		Loc.LanguageChanged += OnLanguageChanged;
+		NavItemViewModel Item(string id, string glyph, Func<PageViewModel> factory)
+		{
+			return new NavItemViewModel(id, glyph, factory, mainViewModel.OnSelected);
+		}
+	}
+
+	/// <summary>Stops the active page's timers and sensors before the app exits.</summary>
+	public void Shutdown()
+	{
+		CurrentPage?.OnDeactivated();
+	}
+
+	private void OnLanguageChanged()
+	{
+		foreach (NavGroupViewModel group in Groups)
+		{
+			group.RefreshLanguage();
+		}
+		foreach (NavItemViewModel item in _all)
+		{
+			item.RefreshLanguage();
+		}
+		OnPropertyChanged("VersionText");
+		StatusMessage = Loc.T("Status.Ready");
+	}
+
+	private void Navigate(string section)
+	{
+		string value;
+		string id = (Aliases.TryGetValue(section, out value) ? value : section);
+		NavItemViewModel navItemViewModel = _all.FirstOrDefault((NavItemViewModel i) => string.Equals(i.Id, id, StringComparison.OrdinalIgnoreCase));
+		if (navItemViewModel != null)
+		{
+			navItemViewModel.IsSelected = true;
+		}
+	}
+
+	private void ToggleSidebar()
+	{
+		try
+		{
+			_services.Settings.Update((AppSettings s) => s with
+			{
+				SidebarCollapsed = !s.SidebarCollapsed
+			});
+		}
+		catch (Exception ex) when (((ex is IOException || ex is UnauthorizedAccessException) ? 1 : 0) != 0)
+		{
+			_services.ReportError(ex);
+		}
+	}
+
+	private void OnSelected(NavItemViewModel item)
+	{
+		foreach (NavItemViewModel item2 in _all)
+		{
+			if (item2 != item)
+			{
+				item2.IsSelected = false;
+			}
+		}
+		PageViewModel currentPage = CurrentPage;
+		PageViewModel page = item.Page;
+		if (currentPage != page)
+		{
+			currentPage?.OnDeactivated();
+			CurrentPage = page;
+			_services.Privacy.OnNavigated();
+			page.OnActivated();
+		}
+		StatusMessage = Loc.T("Status.Ready");
+	}
 }

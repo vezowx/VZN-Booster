@@ -122,7 +122,7 @@ public class StartupEngineTests
 
         var antigo = all.Single(e => e.Name == "Antigo");
         Assert.False(antigo.ExecutableExists);
-        Assert.Contains("não foi encontrado", antigo.Note);
+        Assert.Contains("was not found", antigo.Note);
 
         var machine = all.Single(e => e.Source == StartupSource.MachineRun);
         Assert.False(machine.CanChange);
@@ -145,7 +145,7 @@ public class StartupEngineTests
         Assert.True(r.Reg.Strings.ContainsKey((StartupHive.CurrentUser, StartupEnumerator.RunPath, "Discord")));   // a entrada continua existindo
 
         var b = (await r.Backups.ListAsync()).Single();
-        Assert.Equal("Aplicado e verificado", b.Status);
+        Assert.Equal("Applied and verified", b.Status);
         Assert.Equal("absent", b.Before["before"]);
         Assert.Equal("startup.disable:Discord", r.Log.Entries.Single().Operation);
         Assert.Equal(OperationResult.Success, r.Log.Entries.Single().Result);
@@ -162,7 +162,7 @@ public class StartupEngineTests
         Assert.Equal(TweakResultKind.Success, o.Kind);
         Assert.True(r.Entry(DiscordId).Enabled);
         Assert.False(r.Reg.Binaries.ContainsKey((StartupEnumerator.ApprovedRunPath, "Discord")));
-        Assert.Equal("Revertido e verificado", (await r.Backups.ListAsync()).Single().Status);
+        Assert.Equal("Undone and verified", (await r.Backups.ListAsync()).Single().Status);
     }
 
     [Fact]
@@ -182,7 +182,7 @@ public class StartupEngineTests
         Assert.Equal(TweakResultKind.Refused, (await r.Engine.SetEnabledAsync("CurrentUserRun|NaoExiste", false, true)).Kind);
         var machine = await r.Engine.SetEnabledAsync("MachineRun|SecurityHealth", false, true);
         Assert.Equal(TweakResultKind.Refused, machine.Kind);
-        Assert.Contains("administrador", machine.Message);
+        Assert.Contains("administrator", machine.Message);
         Assert.Empty(r.Reg.Binaries);
         Assert.Empty(await r.Backups.ListAsync());
     }
@@ -194,7 +194,7 @@ public class StartupEngineTests
         var id = "CurrentUserRun|Windows Defender Notifier";
         var sem = await r.Engine.SetEnabledAsync(id, false, true);
         Assert.Equal(TweakResultKind.Refused, sem.Kind);
-        Assert.Contains("segurança", sem.Message);
+        Assert.Contains("security", sem.Message);
         Assert.Empty(r.Reg.Binaries);
 
         var com = await r.Engine.SetEnabledAsync(id, false, true, acknowledgeSecurity: true);
@@ -217,7 +217,7 @@ public class StartupEngineTests
         r.Reg.FailWrites = true;
         var o = await r.Engine.SetEnabledAsync(DiscordId, false, true);
         Assert.Equal(TweakResultKind.Failed, o.Kind);
-        Assert.StartsWith("Falhou", (await r.Backups.ListAsync()).Single().Status);
+        Assert.StartsWith("Failed", (await r.Backups.ListAsync()).Single().Status);
         Assert.Equal(OperationResult.Failed, r.Log.Entries.Single().Result);
         Assert.True(r.Entry(DiscordId).Enabled);
     }
@@ -231,7 +231,7 @@ public class StartupEngineTests
 
         var conflict = await r.Engine.RestoreAsync(applied.BackupId!, true);
         Assert.Equal(TweakResultKind.Conflict, conflict.Kind);
-        Assert.Equal("Aplicado e verificado", (await r.Backups.ListAsync()).Single().Status);
+        Assert.Equal("Applied and verified", (await r.Backups.ListAsync()).Single().Status);
 
         var forced = await r.Engine.RestoreAsync(applied.BackupId!, true, overrideConflict: true);
         Assert.Equal(TweakResultKind.Success, forced.Kind);
@@ -248,7 +248,7 @@ public class StartupEngineTests
             ["entryId"] = DiscordId, ["name"] = "Discord", ["path"] = @"SYSTEM\CurrentControlSet\Services\WinDefend",
             ["valueName"] = "Discord", ["before"] = "absent"
         }, "x");
-        await r.Backups.CompleteAsync(adulterado.Id, new Dictionary<string, string>(), "Aplicado e verificado");
+        await r.Backups.CompleteAsync(adulterado.Id, new Dictionary<string, string>(), "Applied and verified");
         Assert.Equal(TweakResultKind.Refused, (await r.Engine.RestoreAsync(adulterado.Id, true)).Kind);
 
         await r.Engine.RestoreAsync(applied.BackupId!, true);

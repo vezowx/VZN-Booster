@@ -75,8 +75,8 @@ public class CleanerExpansionTests
         Assert.Equal("*.pf", p.FilePattern);
         Assert.False(p.Recursive);
         Assert.False(p.SelectedByDefault);
-        Assert.Contains("NÃO é recomendada", p.Warning);
-        Assert.Contains("Não há promessa", p.Warning);
+        Assert.Contains("NOT recommended", p.Warning);
+        Assert.Contains("does not raise FPS", p.Warning);
     }
 
     [Fact]

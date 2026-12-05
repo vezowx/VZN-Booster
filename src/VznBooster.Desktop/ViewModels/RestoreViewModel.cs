@@ -1,252 +1,266 @@
+using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Input;
 using VznBooster.Core.Backup;
 using VznBooster.Core.Commands;
 using VznBooster.Core.Dns;
 using VznBooster.Core.Privacy;
-using VznBooster.Core.Startup;
 using VznBooster.Core.Restore;
 using VznBooster.Core.Tweaker;
 using VznBooster.Desktop.Mvvm;
 
 namespace VznBooster.Desktop.ViewModels;
 
-public sealed class BackupRowViewModel
-{
-    public BackupRowViewModel(string id, string time, string title, string status, string riskText, string restartText,
-        string details, bool canRestore, string note, ICommand restoreCommand)
-    {
-        Id = id; Time = time; Title = title; Status = status; RiskText = riskText; RestartText = restartText;
-        Details = details; CanRestore = canRestore; Note = note; RestoreCommand = restoreCommand;
-    }
-
-    public string Id { get; }
-    public string Time { get; }
-    public string Title { get; }
-    public string Status { get; }
-    public string RiskText { get; }
-    public string RestartText { get; }
-    public string Details { get; }
-    public bool CanRestore { get; }
-    public string Note { get; }
-    public bool HasNote => Note.Length > 0;
-    public ICommand RestoreCommand { get; }
-}
-
-/// <summary>Histórico unificado de backups. Restauração seletiva só de ajustes do Tweaker nesta versão; DNS e pontos de restauração ainda não têm botão.</summary>
 public sealed class RestoreViewModel : PageViewModel
 {
-    private bool _isBusy;
-    private string _info = "Carregando backups…";
+	private bool _isBusy;
 
-    private readonly RestorePointService _restorePoints;
-    private string _restorePointResult = string.Empty;
+	private string _info = "Loading backups…";
 
-    public RestoreViewModel(AppServices services) : base("Restauração", services)
-    {
-        RefreshCommand = new AsyncRelayCommand(RefreshAsync, services.ReportError, () => !_isBusy);
-        _restorePoints = new RestorePointService(
-            new SystemOperationExecutor(new ProcessCommandRunner(), services.Log, () => services.Elevation.IsElevated));
-        CreateRestorePointCommand = new AsyncRelayCommand(CreateRestorePointAsync, services.ReportError, () => !_isBusy);
-        RestartAsAdminCommand = new RelayCommand(() => AdminFlows.RestartAsAdministrator(services));
-    }
+	private readonly RestorePointService _restorePoints;
 
-    public AsyncRelayCommand CreateRestorePointCommand { get; }
-    public RelayCommand RestartAsAdminCommand { get; }
-    public bool ShowAdminNotice => !Services.Elevation.IsElevated;
-    public string RestorePointResult
-    {
-        get => _restorePointResult;
-        private set { if (SetProperty(ref _restorePointResult, value)) OnPropertyChanged(nameof(HasRestorePointResult)); }
-    }
-    public bool HasRestorePointResult => _restorePointResult.Length > 0;
+	private string _restorePointResult = string.Empty;
 
-    private async Task CreateRestorePointAsync()
-    {
-        var request = new ConfirmRequest("Ponto de restauração do Windows", "Criar um ponto de restauração do Windows agora?",
-            new[]
-            {
-                "Será criado um ponto chamado \"VZN Booster\" na unidade do Windows, usando o recurso nativo (Checkpoint-Computer).",
-                "Exige administrador e a Proteção do Sistema ativada. O Windows costuma limitar a criação a um ponto a cada 24 horas.",
-                "Um ponto de restauração NÃO cobre todos os arquivos, aplicativos ou configurações; os ajustes do Tweaker continuam usando backups próprios.",
-                "O resultado é verificado contando os pontos antes e depois, e registrado nos logs."
-            }, "Criar ponto");
-        if (!Services.Confirm(request))
-        {
-            Services.SetStatus("Nenhum ponto de restauração foi criado.");
-            return;
-        }
+	public AsyncRelayCommand CreateRestorePointCommand { get; }
 
-        _isBusy = true;
-        CommandManager.InvalidateRequerySuggested();
-        try
-        {
-            Services.SetStatus("Criando ponto de restauração…");
-            var outcome = await _restorePoints.CreateAsync(true);
-            RestorePointResult = outcome.Message;
-            Services.SetStatus(outcome.Success ? "Ponto de restauração criado." : "O ponto de restauração não foi criado.");
-        }
-        finally
-        {
-            _isBusy = false;
-            CommandManager.InvalidateRequerySuggested();
-        }
-    }
+	public RelayCommand RestartAsAdminCommand { get; }
 
-    public ObservableCollection<BackupRowViewModel> Rows { get; } = new();
-    public AsyncRelayCommand RefreshCommand { get; }
-    public string Info { get => _info; private set => SetProperty(ref _info, value); }
+	public bool ShowAdminNotice => !base.Services.Elevation.IsElevated;
 
-    public override void OnActivated() => RefreshCommand.Execute(null);
+	public string RestorePointResult
+	{
+		get
+		{
+			return _restorePointResult;
+		}
+		private set
+		{
+			if (SetProperty(ref _restorePointResult, value, "RestorePointResult"))
+			{
+				OnPropertyChanged("HasRestorePointResult");
+			}
+		}
+	}
 
-    private async Task RefreshAsync()
-    {
-        var all = await Services.Backups.ListAsync();
-        Rows.Clear();
-        foreach (var rec in all) Rows.Add(ToRow(rec));
-        Info = all.Count == 0
-            ? "Nenhum backup ainda. Os backups são criados automaticamente antes de cada ajuste aplicado."
-            : $"{all.Count} backup(s), do mais recente para o mais antigo.";
-    }
+	public bool HasRestorePointResult => _restorePointResult.Length > 0;
 
-    private BackupRowViewModel ToRow(BackupRecord rec)
-    {
-        var time = rec.CreatedUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm");
-        if (rec.Operation == DnsChangeService.BackupOperation)
-        {
-            rec.Before.TryGetValue("source", out var source);
-            rec.Before.TryGetValue("staticServers", out var statics);
-            rec.Before.TryGetValue("adapterName", out var adapterName);
-            rec.Before.TryGetValue("profile", out var profile);
-            var previous = source switch
-            {
-                "Automatic" => "automático (DHCP)",
-                "Static" => "manual — " + string.Join(", ", (statics ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries)
-                    .Select(x => Services.Privacy.Display(SensitiveCategory.IpAddress, x))),
-                _ => "desconhecido"
-            };
-            var restorable = rec.Status.StartsWith("Aplicado", StringComparison.Ordinal);
-            var dnsId = rec.Id;
-            var label = adapterName ?? "adaptador";
-            ICommand dnsCommand = new AsyncRelayCommand(() => RestoreDnsAsync(dnsId, label), Services.ReportError, () => !_isBusy);
-            return new BackupRowViewModel(rec.Id, time, $"DNS — {label}", rec.Status, "Baixo", "Não exige",
-                $"DNS anterior: {previous}\nPerfil aplicado: {profile ?? "?"}", restorable,
-                restorable ? "Exige administrador para restaurar." : "Este backup não pode mais ser restaurado (já revertido ou falhou).", dnsCommand);
-        }
+	public ObservableCollection<BackupRowViewModel> Rows { get; } = new ObservableCollection<BackupRowViewModel>();
 
-        if (rec.Operation == StartupEngine.BackupOperation)
-        {
-            rec.Before.TryGetValue("name", out var startupName);
-            rec.Before.TryGetValue("source", out var startupSource);
-            var wasEnabled = rec.Before.GetValueOrDefault("wasEnabled") == bool.TrueString;
-            var startupRestorable = rec.Status.StartsWith("Aplicado", StringComparison.Ordinal);
-            var startupId = rec.Id;
-            var startupTitle = $"Inicialização — {startupName ?? "entrada"}";
-            ICommand startupCommand = new AsyncRelayCommand(async () =>
-            {
-                _isBusy = true;
-                CommandManager.InvalidateRequerySuggested();
-                try
-                {
-                    var outcome = await TweakFlows.RestoreWithPromptsAsync(Services, startupId, startupTitle,
-                        (b, c, o) => Services.Startup.RestoreAsync(b, c, o));
-                    Services.SetStatus(outcome is null ? "Restauração cancelada. Nada foi alterado." : $"{startupTitle}: {outcome.Message}");
-                    await RefreshAsync();
-                }
-                finally
-                {
-                    _isBusy = false;
-                    CommandManager.InvalidateRequerySuggested();
-                }
-            }, Services.ReportError, () => !_isBusy);
-            return new BackupRowViewModel(rec.Id, time, startupTitle, rec.Status, "Baixo", "Próximo logon",
-                $"Origem: {startupSource ?? "?"}\nEstado anterior: {(wasEnabled ? "ativada" : "desativada")} → depois: {(wasEnabled ? "desativada" : "ativada")}",
-                startupRestorable,
-                startupRestorable ? string.Empty : "Este backup não pode mais ser restaurado (já revertido ou falhou).", startupCommand);
-        }
 
-        if (rec.Operation != TweakEngine.BackupOperation)
-        {
-            return new BackupRowViewModel(rec.Id, time, rec.Operation, rec.Status, "—", "—",
-                "Detalhes não exibidos para este tipo de backup.", false, string.Empty, new RelayCommand(() => { }));
-        }
+	public AsyncRelayCommand RefreshCommand { get; }
 
-        rec.Before.TryGetValue("tweakName", out var name);
-        rec.Before.TryGetValue("tweakId", out var tweakId);
-        rec.Before.TryGetValue("risk", out var risk);
-        rec.Before.TryGetValue("restart", out var restart);
-        var def = tweakId is null ? null : TweakCatalog.Find(tweakId);
+	public string Info
+	{
+		get
+		{
+			return _info;
+		}
+		private set
+		{
+			SetProperty(ref _info, value, "Info");
+		}
+	}
 
-        var details = new List<string>();
-        for (var i = 0; rec.Before.ContainsKey($"reg.{i}.name"); i++)
-        {
-            var valueName = rec.Before[$"reg.{i}.name"];
-            var before = Describe(rec.Before.GetValueOrDefault($"reg.{i}.before"));
-            var after = rec.After is { } a ? Describe(a.GetValueOrDefault($"reg.{i}.after")) : "—";
-            details.Add($"{valueName}: antes {before} → depois {after}");
-        }
+	public RestoreViewModel(AppServices services) : base("Restore", services)
+	{
+		AppServices services2 = services;
+		RestoreViewModel restoreViewModel = this;
+		RefreshCommand = new AsyncRelayCommand(RefreshAsync, services2.ReportError, () => !restoreViewModel._isBusy);
+		_restorePoints = new RestorePointService(new SystemOperationExecutor(new ProcessCommandRunner(), services2.Log, () => services2.Elevation.IsElevated));
+		CreateRestorePointCommand = new AsyncRelayCommand(CreateRestorePointAsync, services2.ReportError, () => !restoreViewModel._isBusy);
+		RestartAsAdminCommand = new RelayCommand(delegate
+		{
+			AdminFlows.RestartAsAdministrator(services2);
+		});
+	}
 
-        var canRestore = def is not null && rec.Status.StartsWith("Aplicado", StringComparison.Ordinal);
-        var riskText = risk switch { "Low" => "Baixo", "Moderate" => "Moderado", "High" => "Alto", _ => "—" };
-        var restartText = restart switch { "SignOut" => "Encerrar sessão", "Restart" => "Reiniciar", "None" => "Não exige", _ => "—" };
-        var title = name ?? "Ajuste";
-        var id = rec.Id;
-        ICommand cmd = new AsyncRelayCommand(() => RestoreAsync(id, title), Services.ReportError, () => !_isBusy);
-        return new BackupRowViewModel(rec.Id, time, title, rec.Status, riskText, restartText, string.Join("\n", details), canRestore,
-            canRestore ? string.Empty : "Este backup não pode mais ser restaurado (já revertido, falhou ou o ajuste saiu do catálogo).", cmd);
-    }
+	private async Task CreateRestorePointAsync()
+	{
+		ConfirmRequest arg = new ConfirmRequest("Windows restore point", "Create a Windows restore point now?", new string[4] { "A restore point named \"VZN Booster\" is created on the Windows drive with the built-in feature (Checkpoint-Computer).", "Requires administrator rights and System Protection turned on. Windows usually allows one restore point every 24 hours.", "A restore point does NOT cover every file, application or setting. Tweaker changes keep using their own backups.", "The result is verified by counting restore points before and after, and saved in the logs." }, "Create point");
+		if (!base.Services.Confirm(arg))
+		{
+			base.Services.SetStatus("No restore point was created.");
+			return;
+		}
+		_isBusy = true;
+		CommandManager.InvalidateRequerySuggested();
+		try
+		{
+			base.Services.SetStatus("Creating restore point…");
+			RestorePointOutcome restorePointOutcome = await _restorePoints.CreateAsync(userConfirmed: true);
+			RestorePointResult = restorePointOutcome.Message;
+			base.Services.SetStatus(restorePointOutcome.Success ? "Restore point created." : "The restore point was not created.");
+		}
+		finally
+		{
+			_isBusy = false;
+			CommandManager.InvalidateRequerySuggested();
+		}
+	}
 
-    private async Task RestoreDnsAsync(string backupId, string label)
-    {
-        if (!Services.Elevation.IsElevated)
-        {
-            Services.SetStatus("Restaurar o DNS exige administrador. Reinicie o VZN Booster como administrador (Configurações → Permissões).");
-            return;
-        }
-        var request = new ConfirmRequest("Restaurar DNS", $"Restaurar o DNS anterior do adaptador \"{label}\"?",
-            new[]
-            {
-                "O modo anterior será restaurado: automático (DHCP) ou os servidores manuais que estavam configurados.",
-                "O resultado será verificado e registrado nos logs."
-            }, "Restaurar DNS");
-        if (!Services.Confirm(request)) return;
+	public override void OnActivated()
+	{
+		RefreshCommand.Execute(null);
+	}
 
-        _isBusy = true;
-        CommandManager.InvalidateRequerySuggested();
-        try
-        {
-            var outcome = await Services.Dns.RestoreAsync(backupId, true);
-            Services.SetStatus(outcome.Message);
-            await RefreshAsync();
-        }
-        finally
-        {
-            _isBusy = false;
-            CommandManager.InvalidateRequerySuggested();
-        }
-    }
+	private async Task RefreshAsync()
+	{
+		IReadOnlyList<BackupRecord> readOnlyList = await base.Services.Backups.ListAsync();
+		Rows.Clear();
+		foreach (BackupRecord item in readOnlyList)
+		{
+			Rows.Add(ToRow(item));
+		}
+		Info = ((readOnlyList.Count == 0) ? "No backups yet. A backup is created automatically before each change." : $"{readOnlyList.Count} backup(s), newest first.");
+	}
 
-    private static string Describe(string? encoded)
-    {
-        if (encoded is null) return "—";
-        try { return ValueSnapshot.Decode(encoded).Describe(); }
-        catch (FormatException) { return "ilegível"; }
-    }
+	private BackupRowViewModel ToRow(BackupRecord rec)
+	{
+		string time = rec.CreatedUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm");
+		if (rec.Operation == "dns.apply")
+		{
+			rec.Before.TryGetValue("source", out string value);
+			rec.Before.TryGetValue("staticServers", out string value2);
+			rec.Before.TryGetValue("adapterName", out string value3);
+			rec.Before.TryGetValue("profile", out string value4);
+			string text = ((value == "Automatic") ? "automatic (DHCP)" : ((!(value == "Static")) ? "unknown" : ("manual — " + string.Join(", ", from x in (value2 ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries)
+				select base.Services.Privacy.Display(SensitiveCategory.IpAddress, x)))));
+			string text2 = text;
+			bool flag = rec.Status.StartsWith("Applied", StringComparison.Ordinal);
+			string dnsId = rec.Id;
+			string label = value3 ?? "adapter";
+			ICommand restoreCommand = new AsyncRelayCommand(() => RestoreDnsAsync(dnsId, label), base.Services.ReportError, () => !_isBusy);
+			return new BackupRowViewModel(rec.Id, time, "DNS — " + label, rec.Status, "Low", "None", "Previous DNS: " + text2 + "\nProfile applied: " + (value4 ?? "?"), flag, flag ? "Requires administrator rights to restore." : "This backup can no longer be restored (already undone or failed).", restoreCommand);
+		}
+		if (rec.Operation == "startup.change")
+		{
+			rec.Before.TryGetValue("name", out string value5);
+			rec.Before.TryGetValue("source", out string value6);
+			bool flag2 = rec.Before.GetValueOrDefault("wasEnabled") == bool.TrueString;
+			bool flag3 = rec.Status.StartsWith("Applied", StringComparison.Ordinal);
+			string startupId = rec.Id;
+			string startupTitle = "Startup: " + (value5 ?? "entry");
+			ICommand restoreCommand2 = new AsyncRelayCommand(async delegate
+			{
+				_isBusy = true;
+				CommandManager.InvalidateRequerySuggested();
+				try
+				{
+					TweakOutcome tweakOutcome = await TweakFlows.RestoreWithPromptsAsync(base.Services, startupId, startupTitle, (string b, bool c, bool o) => base.Services.Startup.RestoreAsync(b, c, o));
+					base.Services.SetStatus(((object)tweakOutcome == null) ? "Restore cancelled. Nothing was changed." : (startupTitle + ": " + tweakOutcome.Message));
+					await RefreshAsync();
+				}
+				finally
+				{
+					_isBusy = false;
+					CommandManager.InvalidateRequerySuggested();
+				}
+			}, base.Services.ReportError, () => !_isBusy);
+			return new BackupRowViewModel(rec.Id, time, startupTitle, rec.Status, "Low", "Next sign-in", $"Source: {value6 ?? "?"}\nPrevious state: {(flag2 ? "enabled" : "disabled")} → after: {(flag2 ? "disabled" : "enabled")}", flag3, flag3 ? string.Empty : "This backup can no longer be restored (already undone or failed).", restoreCommand2);
+		}
+		if (rec.Operation != "tweak.apply")
+		{
+			return new BackupRowViewModel(rec.Id, time, rec.Operation, rec.Status, "—", "—", "Details are not shown for this backup type.", canRestore: false, string.Empty, new RelayCommand(delegate
+			{
+			}));
+		}
+		rec.Before.TryGetValue("tweakName", out string value7);
+		rec.Before.TryGetValue("tweakId", out string value8);
+		rec.Before.TryGetValue("risk", out string value9);
+		rec.Before.TryGetValue("restart", out string value10);
+		TweakDefinition tweakDefinition = ((value8 == null) ? null : TweakCatalog.Find(value8));
+		List<string> list = new List<string>();
+		int num = 0;
+		while (rec.Before.ContainsKey($"reg.{num}.name"))
+		{
+			string value11 = rec.Before[$"reg.{num}.name"];
+			string value12 = Describe(rec.Before.GetValueOrDefault($"reg.{num}.before"));
+			IReadOnlyDictionary<string, string> after = rec.After;
+			string value13 = ((after != null) ? Describe(after.GetValueOrDefault($"reg.{num}.after")) : "—");
+			list.Add($"{value11}: before {value12} → after {value13}");
+			num++;
+		}
+		bool flag4 = (object)tweakDefinition != null && rec.Status.StartsWith("Applied", StringComparison.Ordinal);
+		string riskText = value9 switch
+		{
+			"Low" => "Low", 
+			"Moderate" => "Moderate", 
+			"High" => "High", 
+			_ => "—", 
+		};
+		string restartText = value10 switch
+		{
+			"SignOut" => "Sign out", 
+			"Restart" => "Restart", 
+			"None" => "None", 
+			_ => "—", 
+		};
+		string title = value7 ?? "Tweak";
+		string id = rec.Id;
+		ICommand restoreCommand3 = new AsyncRelayCommand(() => RestoreAsync(id, title), base.Services.ReportError, () => !_isBusy);
+		return new BackupRowViewModel(rec.Id, time, title, rec.Status, riskText, restartText, string.Join("\n", list), flag4, flag4 ? string.Empty : "This backup can no longer be restored (already undone, failed, or the tweak left the catalog).", restoreCommand3);
+	}
 
-    private async Task RestoreAsync(string backupId, string title)
-    {
-        _isBusy = true;
-        CommandManager.InvalidateRequerySuggested();
-        try
-        {
-            var outcome = await TweakFlows.RestoreWithPromptsAsync(Services, backupId, title);
-            Services.SetStatus(outcome is null ? "Restauração cancelada. Nada foi alterado." : $"{title}: {outcome.Message}");
-            await RefreshAsync();
-        }
-        finally
-        {
-            _isBusy = false;
-            CommandManager.InvalidateRequerySuggested();
-        }
-    }
+	private async Task RestoreDnsAsync(string backupId, string label)
+	{
+		if (!base.Services.Elevation.IsElevated)
+		{
+			base.Services.SetStatus("Restoring the DNS requires administrator rights. Restart VZN Booster as administrator (Settings > Permissions).");
+			return;
+		}
+		ConfirmRequest arg = new ConfirmRequest("Restore DNS", "Restore the previous DNS for adapter \"" + label + "\"?", new string[2] { "The previous mode is restored: automatic (DHCP) or the manual servers that were set.", "The result is verified and saved in the logs." }, "Restore DNS");
+		if (!base.Services.Confirm(arg))
+		{
+			return;
+		}
+		_isBusy = true;
+		CommandManager.InvalidateRequerySuggested();
+		try
+		{
+			DnsChangeOutcome dnsChangeOutcome = await base.Services.Dns.RestoreAsync(backupId, userConfirmed: true);
+			base.Services.SetStatus(dnsChangeOutcome.Message);
+			await RefreshAsync();
+		}
+		finally
+		{
+			_isBusy = false;
+			CommandManager.InvalidateRequerySuggested();
+		}
+	}
+
+	private static string Describe(string? encoded)
+	{
+		if (encoded == null)
+		{
+			return "—";
+		}
+		try
+		{
+			return ValueSnapshot.Decode(encoded).Describe();
+		}
+		catch (FormatException)
+		{
+			return "unreadable";
+		}
+	}
+
+	private async Task RestoreAsync(string backupId, string title)
+	{
+		_isBusy = true;
+		CommandManager.InvalidateRequerySuggested();
+		try
+		{
+			TweakOutcome tweakOutcome = await TweakFlows.RestoreWithPromptsAsync(base.Services, backupId, title);
+			base.Services.SetStatus(((object)tweakOutcome == null) ? "Restore cancelled. Nothing was changed." : (title + ": " + tweakOutcome.Message));
+			await RefreshAsync();
+		}
+		finally
+		{
+			_isBusy = false;
+			CommandManager.InvalidateRequerySuggested();
+		}
+	}
 }

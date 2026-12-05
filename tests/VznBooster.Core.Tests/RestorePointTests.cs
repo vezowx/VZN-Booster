@@ -51,7 +51,7 @@ public class RestorePointServiceTests
         var log = new ListLog();
         var o = await Service(runner, log, elevated: false).CreateAsync(true);
         Assert.False(o.Success);
-        Assert.Contains("administrador", o.Message);
+        Assert.Contains("administrator", o.Message);
         Assert.Empty(runner.Commands);
         Assert.All(log.Entries, e => Assert.Equal(OperationResult.Refused, e.Result));
     }
@@ -76,7 +76,7 @@ public class RestorePointServiceTests
         runner.Counts.Enqueue("2");
         var o = await Service(runner, new ListLog()).CreateAsync(true);
         Assert.False(o.Success);
-        Assert.Contains("24 horas", o.Message);
+        Assert.Contains("24 hours", o.Message);
     }
 
     [Fact]

@@ -1,0 +1,44 @@
+name: Bug report
+description: Something does not work as described
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: VZN Booster version
+      description: Settings > App shows the version.
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version and build
+      description: Run winver to see it, for example "Windows 11 23H2, build 22631".
+    validations:
+      required: true
+  - type: dropdown
+    id: admin
+    attributes:
+      label: Was the app running as administrator?
+      options: ["No", "Yes", "Not sure"]
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. Open Network\n2. Click Reset TCP/IP\n3. ..."
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected and what happened
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log entry
+      description: Logs page > export the matching entry. Personal data is masked by default. Check it before pasting.
+      render: text

@@ -1,56 +1,53 @@
+using System.Collections.Generic;
+using System.Linq;
+
 namespace VznBooster.Core.Networking;
-
-/// <summary>
-/// Região de um jogo e o destino AUXILIAR usado como referência de proximidade (endpoint regional público da AWS, documentado pela AWS).
-/// Não é o servidor do jogo. Nenhum endereço de servidor de jogo é usado ou inventado.
-/// </summary>
-public sealed record GameRegion(string Id, string Name, string Host, string Reference);
-
-public sealed record GameProfile(string Id, string Name, string Disclaimer, IReadOnlyList<GameRegion> Regions);
 
 public static class GameCatalog
 {
-    public const string AwsEndpointsDocumentation = "https://docs.aws.amazon.com/general/latest/gr/ec2-service.html";
-    public const int Port = 443;
+	public const string AwsEndpointsDocumentation = "https://docs.aws.amazon.com/general/latest/gr/ec2-service.html";
 
-    private static GameRegion Aws(string id, string name, string awsRegion, string reference) =>
-        new(id, name, $"ec2.{awsRegion}.amazonaws.com", $"{reference} ({awsRegion})");
+	public const int Port = 443;
 
-    public static IReadOnlyList<GameProfile> All { get; } = new[]
-    {
-        new GameProfile("valorant", "Valorant",
-            "Não há destino oficial e verificado de teste de ping do VALORANT disponível ao VZN Booster. O servidor da partida NÃO é medido.",
-            new[]
-            {
-                Aws("br", "Brasil (BR)", "sa-east-1", "Datacenter AWS em São Paulo"),
-                Aws("latam", "América Latina (LATAM)", "sa-east-1", "Datacenter AWS em São Paulo (aproximação: o servidor pode estar em outra cidade)"),
-                Aws("na", "América do Norte (NA)", "us-east-1", "Datacenter AWS na Virgínia"),
-                Aws("eu", "Europa (EU)", "eu-central-1", "Datacenter AWS em Frankfurt"),
-                Aws("ap", "Ásia-Pacífico (AP)", "ap-southeast-1", "Datacenter AWS em Singapura"),
-                Aws("kr", "Coreia (KR)", "ap-northeast-2", "Datacenter AWS em Seul"),
-            }),
-        new GameProfile("rocketleague", "Rocket League",
-            "Não há destino oficial e verificado de teste de ping do Rocket League disponível ao VZN Booster. O servidor da partida NÃO é medido.",
-            new[]
-            {
-                Aws("sam", "América do Sul (Brasil)", "sa-east-1", "Datacenter AWS em São Paulo"),
-                Aws("use", "EUA Leste", "us-east-1", "Datacenter AWS na Virgínia"),
-                Aws("usw", "EUA Oeste", "us-west-1", "Datacenter AWS na Califórnia"),
-                Aws("eu", "Europa", "eu-central-1", "Datacenter AWS em Frankfurt"),
-                Aws("oce", "Oceania", "ap-southeast-2", "Datacenter AWS em Sydney"),
-            }),
-        new GameProfile("fortnite", "Fortnite",
-            "Não há destino oficial e verificado de teste de ping do Fortnite disponível ao VZN Booster. O servidor da partida NÃO é medido.",
-            new[]
-            {
-                Aws("br", "Brasil", "sa-east-1", "Datacenter AWS em São Paulo"),
-                Aws("nae", "América do Norte — Leste", "us-east-1", "Datacenter AWS na Virgínia"),
-                Aws("naw", "América do Norte — Oeste", "us-west-1", "Datacenter AWS na Califórnia"),
-                Aws("eu", "Europa", "eu-central-1", "Datacenter AWS em Frankfurt"),
-                Aws("oce", "Oceania", "ap-southeast-2", "Datacenter AWS em Sydney"),
-                Aws("asia", "Ásia", "ap-northeast-1", "Datacenter AWS em Tóquio (aproximação)"),
-            }),
-    };
+	public static IReadOnlyList<GameProfile> All { get; } = new GameProfile[3]
+	{
+		new GameProfile("valorant", "Valorant", "There is no official, verified ping target for VALORANT available to VZN Booster. The match server is NOT measured.", new GameRegion[6]
+		{
+			Aws("br", "Brazil (BR)", "sa-east-1", "AWS datacenter in São Paulo"),
+			Aws("latam", "Latin America (LATAM)", "sa-east-1", "AWS datacenter in São Paulo (approximation: the server can be in another city)"),
+			Aws("na", "North America (NA)", "us-east-1", "AWS datacenter in Virginia"),
+			Aws("eu", "Europe (EU)", "eu-central-1", "AWS datacenter in Frankfurt"),
+			Aws("ap", "Asia-Pacific (AP)", "ap-southeast-1", "AWS datacenter in Singapore"),
+			Aws("kr", "Korea (KR)", "ap-northeast-2", "AWS datacenter in Seoul")
+		}),
+		new GameProfile("rocketleague", "Rocket League", "There is no official, verified ping target for Rocket League available to VZN Booster. The match server is NOT measured.", new GameRegion[5]
+		{
+			Aws("sam", "South America (Brazil)", "sa-east-1", "AWS datacenter in São Paulo"),
+			Aws("use", "US East", "us-east-1", "AWS datacenter in Virginia"),
+			Aws("usw", "US West", "us-west-1", "AWS datacenter in California"),
+			Aws("eu", "Europe", "eu-central-1", "AWS datacenter in Frankfurt"),
+			Aws("oce", "Oceania", "ap-southeast-2", "AWS datacenter in Sydney")
+		}),
+		new GameProfile("fortnite", "Fortnite", "There is no official, verified ping target for Fortnite available to VZN Booster. The match server is NOT measured.", new GameRegion[6]
+		{
+			Aws("br", "Brazil", "sa-east-1", "AWS datacenter in São Paulo"),
+			Aws("nae", "North America East", "us-east-1", "AWS datacenter in Virginia"),
+			Aws("naw", "North America West", "us-west-1", "AWS datacenter in California"),
+			Aws("eu", "Europe", "eu-central-1", "AWS datacenter in Frankfurt"),
+			Aws("oce", "Oceania", "ap-southeast-2", "AWS datacenter in Sydney"),
+			Aws("asia", "Asia", "ap-northeast-1", "AWS datacenter in Tokyo (approximation)")
+		})
+	};
 
-    public static GameProfile? Find(string id) => All.FirstOrDefault(g => g.Id == id);
+
+	private static GameRegion Aws(string id, string name, string awsRegion, string reference)
+	{
+		return new GameRegion(id, name, "ec2." + awsRegion + ".amazonaws.com", reference + " (" + awsRegion + ")");
+	}
+
+	public static GameProfile? Find(string id)
+	{
+		string id2 = id;
+		return All.FirstOrDefault((GameProfile g) => g.Id == id2);
+	}
 }

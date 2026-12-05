@@ -1,0 +1,22 @@
+name: Feature or tweak request
+description: Suggest a feature or a new tweak
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does it solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: For a tweak, give the exact registry value or command and a link to Microsoft documentation for it.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence of the effect
+      description: Measurements or documentation that show it does something. Tweaks without evidence are not added.

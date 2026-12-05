@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Security;
@@ -6,39 +9,47 @@ using Microsoft.Win32;
 
 namespace VznBooster.Core.Networking;
 
-public enum DnsConfigSource { Automatic, Static, Unknown }
-
-/// <summary>
-/// Descobre se o DNS IPv4 de um adaptador é automático (DHCP) ou manual, lendo (somente leitura) o valor
-/// "NameServer" da chave Tcpip\Parameters\Interfaces\{GUID}. É uma heurística baseada no registro, não uma API
-/// documentada: se algo falhar, o resultado é Unknown e o aplicativo se recusa a alterar o DNS.
-/// </summary>
 public static class DnsConfigReader
 {
-    private static readonly Regex GuidPattern = new(@"^\{[0-9A-Fa-f\-]{36}\}$", RegexOptions.Compiled);
+	private static readonly Regex GuidPattern = new Regex("^\\{[0-9A-Fa-f\\-]{36}\\}$", RegexOptions.Compiled);
 
-    public static (DnsConfigSource Source, IReadOnlyList<string> Servers) Read(string adapterId)
-    {
-        var none = Array.Empty<string>();
-        if (!OperatingSystem.IsWindows()) return (DnsConfigSource.Unknown, none);
-        if (adapterId is null || !GuidPattern.IsMatch(adapterId)) return (DnsConfigSource.Unknown, none);
-        try
-        {
-            using var key = Registry.LocalMachine.OpenSubKey(
-                @"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\" + adapterId);
-            if (key is null) return (DnsConfigSource.Unknown, none);
-            var raw = key.GetValue("NameServer") as string;
-            if (string.IsNullOrWhiteSpace(raw)) return (DnsConfigSource.Automatic, none);
-
-            var servers = new List<string>();
-            foreach (var part in raw.Split(new[] { ',', ' ', ';' }, StringSplitOptions.RemoveEmptyEntries))
-                if (IPAddress.TryParse(part, out var ip) && ip.AddressFamily == AddressFamily.InterNetwork)
-                    servers.Add(ip.ToString());
-            return servers.Count > 0 ? (DnsConfigSource.Static, servers) : (DnsConfigSource.Unknown, none);
-        }
-        catch (Exception ex) when (ex is SecurityException or UnauthorizedAccessException or IOException)
-        {
-            return (DnsConfigSource.Unknown, none);
-        }
-    }
+	public static (DnsConfigSource Source, IReadOnlyList<string> Servers) Read(string adapterId)
+	{
+		string[] item = Array.Empty<string>();
+		if (!OperatingSystem.IsWindows())
+		{
+			return (Source: DnsConfigSource.Unknown, Servers: item);
+		}
+		if (adapterId == null || !GuidPattern.IsMatch(adapterId))
+		{
+			return (Source: DnsConfigSource.Unknown, Servers: item);
+		}
+		try
+		{
+			using RegistryKey registryKey = Registry.LocalMachine.OpenSubKey("SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters\\Interfaces\\" + adapterId);
+			if (registryKey == null)
+			{
+				return (Source: DnsConfigSource.Unknown, Servers: item);
+			}
+			string text = registryKey.GetValue("NameServer") as string;
+			if (string.IsNullOrWhiteSpace(text))
+			{
+				return (Source: DnsConfigSource.Automatic, Servers: item);
+			}
+			List<string> list = new List<string>();
+			string[] array = text.Split(new char[3] { ',', ' ', ';' }, StringSplitOptions.RemoveEmptyEntries);
+			for (int i = 0; i < array.Length; i++)
+			{
+				if (IPAddress.TryParse(array[i], out IPAddress address) && address.AddressFamily == AddressFamily.InterNetwork)
+				{
+					list.Add(address.ToString());
+				}
+			}
+			return (list.Count > 0) ? (Source: DnsConfigSource.Static, Servers: (IReadOnlyList<string>)list) : (Source: DnsConfigSource.Unknown, Servers: (IReadOnlyList<string>)item);
+		}
+		catch (Exception ex) when (((ex is SecurityException || ex is UnauthorizedAccessException || ex is IOException) ? 1 : 0) != 0)
+		{
+			return (Source: DnsConfigSource.Unknown, Servers: item);
+		}
+	}
 }

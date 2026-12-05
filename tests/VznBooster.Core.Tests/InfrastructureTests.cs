@@ -36,7 +36,7 @@ public class LogRedactorTests
 public class JsonlOperationLogTests
 {
     private static OperationLogEntry Sample(string? stdout) => new(
-        Guid.NewGuid(), DateTimeOffset.UtcNow, "Rede", "net.info", "ipconfig.exe", new[] { "/all" },
+        Guid.NewGuid(), DateTimeOffset.UtcNow, "Network", "net.info", "ipconfig.exe", new[] { "/all" },
         0, stdout, null, TimeSpan.FromMilliseconds(12), OperationResult.Success, false, null, false);
 
     [Fact]
@@ -112,7 +112,7 @@ public class SystemOperationExecutorTests
         var runner = new FakeRunner(); var log = new MemoryLog();
         var e = await new SystemOperationExecutor(runner, log, () => false).ExecuteAsync("net.dns-flush", true);
         Assert.Equal(OperationResult.Refused, e.Result);
-        Assert.Contains("administrador", e.StdErr);
+        Assert.Contains("administrator", e.StdErr);
         Assert.Equal(0, runner.Calls);
     }
 
@@ -141,7 +141,7 @@ public class SystemOperationExecutorTests
         var runner = new FakeRunner { Result = new CommandResult(-1, "", "", TimeSpan.FromSeconds(30), true) };
         var e = await new SystemOperationExecutor(runner, new MemoryLog(), () => true).ExecuteAsync("net.dns-flush", true);
         Assert.Equal(OperationResult.Failed, e.Result);
-        Assert.Contains("tempo limite", e.StdErr);
+        Assert.Contains("timed out", e.StdErr);
     }
 
     [Fact]
@@ -181,14 +181,14 @@ public class BackupStoreTests
         using var t = new TempDir();
         var store = new BackupStore(t.Dir);
         var rec = await store.CreateAsync("dns.apply", new Dictionary<string, string> { ["Ethernet"] = "dhcp" }, "restaurar DNS anterior");
-        Assert.Equal("Criado", rec.Status);
+        Assert.Equal("Created", rec.Status);
 
-        await store.CompleteAsync(rec.Id, new Dictionary<string, string> { ["Ethernet"] = "1.1.1.1" }, "Aplicado");
+        await store.CompleteAsync(rec.Id, new Dictionary<string, string> { ["Ethernet"] = "1.1.1.1" }, "Applied");
         var back = await store.GetAsync(rec.Id);
         Assert.NotNull(back);
         Assert.Equal("dhcp", back!.Before["Ethernet"]);
         Assert.Equal("1.1.1.1", back.After!["Ethernet"]);
-        Assert.Equal("Aplicado", back.Status);
+        Assert.Equal("Applied", back.Status);
         Assert.Equal(BackupStore.CurrentFormatVersion, back.FormatVersion);
     }
 

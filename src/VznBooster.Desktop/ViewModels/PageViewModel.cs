@@ -1,29 +1,55 @@
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using VznBooster.Core.Monitoring;
 using VznBooster.Desktop.Mvvm;
 
 namespace VznBooster.Desktop.ViewModels;
 
 public abstract class PageViewModel : ObservableObject
 {
-    protected PageViewModel(string title, AppServices services)
-    {
-        Title = title;
-        Services = services;
-    }
+	public string Title { get; }
 
-    public string Title { get; }
-    protected AppServices Services { get; }
+	protected AppServices Services { get; }
 
-    /// <summary>Chamado quando a página passa a ser exibida. Coleta periódica de dados só deve rodar enquanto ativa.</summary>
-    public virtual void OnActivated() { }
+	protected PageViewModel(string title, AppServices services)
+	{
+		Title = title;
+		Services = services;
+	}
 
-    public virtual void OnDeactivated() { }
-}
+	public virtual void OnActivated()
+	{
+	}
 
-public sealed class PlaceholderViewModel : PageViewModel
-{
-    public PlaceholderViewModel(string title, string description, AppServices services) : base(title, services)
-        => Description = description;
+	public virtual void OnDeactivated()
+	{
+	}
 
-    public string Description { get; }
-    public string Notice => "Esta seção ainda não foi implementada. Nenhum dado é exibido para não apresentar informações fictícias.";
+	/// <summary>The monitoring interval from Settings, never below <paramref name="floor"/>.</summary>
+	protected TimeSpan MonitorInterval(TimeSpan floor = default)
+	{
+		var interval = TimeSpan.FromMilliseconds(Services.Settings.Current.MonitorIntervalMs);
+		return interval < floor ? floor : interval;
+	}
+
+	/// <summary>
+	/// Creates a sampling loop that follows the monitoring interval setting live.
+	/// Failures go to the error log once per streak and the loop backs off instead of stopping.
+	/// </summary>
+	protected SamplingLoop CreateMonitorLoop(Func<CancellationToken, Task> sample, TimeSpan floor = default)
+	{
+		var loop = new SamplingLoop(sample, () => MonitorInterval(floor), Services.ReportBackgroundError);
+		int last = Services.Settings.Current.MonitorIntervalMs;
+		Services.Settings.Changed += () =>
+		{
+			int now = Services.Settings.Current.MonitorIntervalMs;
+			if (now != last)
+			{
+				last = now;
+				loop.Reschedule();
+			}
+		};
+		return loop;
+	}
 }

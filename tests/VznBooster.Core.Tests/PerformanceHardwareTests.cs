@@ -95,13 +95,13 @@ public class HardwareInventoryTests
 
         var inv = HardwareInventoryReader.Read(lm, Platform());
 
-        Assert.Equal("Processador Teste 3000", Item(inv, "Processador", "Modelo").Value);
-        Assert.Equal(ValueSource.SystemReported, Item(inv, "Processador", "Modelo").Source);
-        Assert.Equal("3600 MHz", Item(inv, "Processador", "Frequência nominal").Value);
-        Assert.Equal("Sim", Item(inv, "Processador", "Virtualização habilitada no firmware").Value);
-        Assert.Equal("F10", Item(inv, "Placa-mãe e firmware", "Versão do BIOS/UEFI").Value);
-        Assert.Equal("Windows 11 (Professional)", Item(inv, "Sistema operacional", "Edição").Value);
-        Assert.Equal("22631.4602", Item(inv, "Sistema operacional", "Build").Value);
+        Assert.Equal("Processador Teste 3000", Item(inv, "Processor", "Model").Value);
+        Assert.Equal(ValueSource.SystemReported, Item(inv, "Processor", "Model").Source);
+        Assert.Equal("3600 MHz", Item(inv, "Processor", "Base frequency").Value);
+        Assert.Equal("Yes", Item(inv, "Processor", "Virtualization enabled in firmware").Value);
+        Assert.Equal("F10", Item(inv, "Motherboard and firmware", "BIOS/UEFI version").Value);
+        Assert.Equal("Windows 11 (Professional)", Item(inv, "Operating system", "Edition").Value);
+        Assert.Equal("22631.4602", Item(inv, "Operating system", "Build").Value);
     }
 
     [Fact]
@@ -109,21 +109,21 @@ public class HardwareInventoryTests
     {
         var inv = HardwareInventoryReader.Read(new FakeLm(), Platform());
 
-        var model = Item(inv, "Processador", "Modelo");
+        var model = Item(inv, "Processor", "Model");
         Assert.Equal(ValueSource.Unavailable, model.Source);
-        Assert.Equal("indisponível", model.SourceText);
-        Assert.Equal(ValueSource.Unavailable, Item(inv, "Placa de vídeo", "Modelo").Source);
-        Assert.Equal(ValueSource.Unavailable, Item(inv, "Sensores", "Temperaturas de CPU e GPU").Source);
-        Assert.Equal(ValueSource.Unavailable, Item(inv, "Memória RAM", "Módulos (quantidade, velocidade, fabricante)").Source);
-        Assert.Equal(ValueSource.Unavailable, Item(inv, "Armazenamento", "Tipo (SSD/HDD) e saúde (SMART)").Source);
-        Assert.Equal(ValueSource.Unavailable, Item(inv, "Processador", "Núcleos físicos").Source);
+        Assert.Equal("unavailable", model.SourceText);
+        Assert.Equal(ValueSource.Unavailable, Item(inv, "Graphics card", "Model").Source);
+        Assert.Equal(ValueSource.Unavailable, Item(inv, "Sensors", "CPU and GPU temperatures").Source);
+        Assert.Equal(ValueSource.Unavailable, Item(inv, "Memory", "Modules (count, speed, manufacturer)").Source);
+        Assert.Equal(ValueSource.Unavailable, Item(inv, "Storage", "Type (SSD/HDD) and health (SMART)").Source);
+        Assert.Equal(ValueSource.Unavailable, Item(inv, "Processor", "Physical cores").Source);
     }
 
     [Fact]
     public void Windows_10_e_identificado_pela_build()
     {
         var inv = HardwareInventoryReader.Read(new FakeLm(), Platform(build: 19045));
-        Assert.StartsWith("Windows 10", Item(inv, "Sistema operacional", "Edição").Value);
+        Assert.StartsWith("Windows 10", Item(inv, "Operating system", "Edition").Value);
     }
 
     [Fact]
@@ -138,10 +138,10 @@ public class HardwareInventoryTests
 
         var inv = HardwareInventoryReader.Read(lm, Platform());
 
-        Assert.Equal("GPU Integrada Teste", Item(inv, "Placa de vídeo 1", "Modelo").Value);
-        Assert.Equal(ValueSource.Unavailable, Item(inv, "Placa de vídeo 1", "Memória de vídeo dedicada").Source);
-        Assert.Equal("8 GB", Item(inv, "Placa de vídeo 2", "Memória de vídeo dedicada").Value);
-        Assert.Equal("31.0.1", Item(inv, "Placa de vídeo 2", "Versão do driver").Value);
+        Assert.Equal("GPU Integrada Teste", Item(inv, "Graphics card 1", "Model").Value);
+        Assert.Equal(ValueSource.Unavailable, Item(inv, "Graphics card 1", "Dedicated video memory").Source);
+        Assert.Equal("8 GB", Item(inv, "Graphics card 2", "Dedicated video memory").Value);
+        Assert.Equal("31.0.1", Item(inv, "Graphics card 2", "Driver version").Value);
         Assert.DoesNotContain(inv.Sections, s => s.Title.Contains("Configuration"));
     }
 
@@ -149,7 +149,7 @@ public class HardwareInventoryTests
     public void Armazenamento_e_medido()
     {
         var inv = HardwareInventoryReader.Read(new FakeLm(), Platform());
-        var c = Item(inv, "Armazenamento", @"C:\");
+        var c = Item(inv, "Storage", @"C:\");
         Assert.Equal(ValueSource.Measured, c.Source);
         Assert.Contains("NTFS", c.Value);
     }
@@ -161,12 +161,12 @@ public class HardwareInventoryTests
         var padrao = HardwareReport.Build(inv, DateTimeOffset.UtcNow, includePersonal: false, computerName: "MEU-PC", userName: "meuusuario");
         Assert.DoesNotContain("MEU-PC", padrao);
         Assert.DoesNotContain("meuusuario", padrao);
-        Assert.Contains("ocultados", padrao);
-        Assert.Contains("[indisponível]", padrao);
+        Assert.Contains("hidden", padrao);
+        Assert.Contains("[unavailable]", padrao);
 
         var completo = HardwareReport.Build(inv, DateTimeOffset.UtcNow, includePersonal: true, computerName: "MEU-PC", userName: "meuusuario");
         Assert.Contains("MEU-PC", completo);
-        Assert.Contains("INCLUÍDOS", completo);
+        Assert.Contains("INCLUDED", completo);
     }
 
     [Fact]

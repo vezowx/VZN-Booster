@@ -17,7 +17,7 @@ public class GameCatalogTests
         Assert.All(GameCatalog.All, g =>
         {
             Assert.NotEmpty(g.Regions);
-            Assert.Contains("NÃO é medido", g.Disclaimer);
+            Assert.Contains("NOT measured", g.Disclaimer);
             Assert.Equal(g.Regions.Count, g.Regions.Select(r => r.Id).Distinct().Count());
         });
     }
@@ -69,15 +69,15 @@ public class GameNetworkServiceTests
 
         Assert.Equal(MeasurementKind.Estimated, r.Kind);
         Assert.NotEqual(MeasurementKind.Measured, r.Kind);
-        Assert.Equal("Baixa", r.Confidence);
+        Assert.Equal("Low", r.Confidence);
         Assert.Equal(Region.Host, tcp.LastHost);
         Assert.Equal(443, tcp.LastPort);
         Assert.Equal(25, r.Stats.LossPercent);
         Assert.Equal(20, r.Stats.AvgMs);
-        Assert.Contains("ESTIMATIVA INDIRETA", r.Method);
+        Assert.Contains("INDIRECT ESTIMATE", r.Method);
         Assert.Contains(r.Notes, n => n.Contains("AWS"));
-        Assert.Contains(r.Notes, n => n.Contains("ping real da partida"));
-        Assert.Contains(r.Notes, n => n.Contains("NÃO é medido"));
+        Assert.Contains(r.Notes, n => n.Contains("Real match ping"));
+        Assert.Contains(r.Notes, n => n.Contains("NOT measured"));
     }
 
     [Fact]

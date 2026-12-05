@@ -1,7 +1,6 @@
-
 using System.IO;
 using System.Windows;
-using Velopack;
+using System.Windows.Threading;
 using VznBooster.Core.Backup;
 using VznBooster.Core.Commands;
 using VznBooster.Core.Dns;
@@ -11,6 +10,7 @@ using VznBooster.Core.Privacy;
 using VznBooster.Core.Settings;
 using VznBooster.Core.Startup;
 using VznBooster.Core.Tweaker;
+using VznBooster.Desktop.Localization;
 using VznBooster.Desktop.Services;
 using VznBooster.Desktop.ViewModels;
 using VznBooster.Desktop.Views;
@@ -19,214 +19,139 @@ namespace VznBooster.Desktop;
 
 public partial class App : Application
 {
-    private LicenseService? _license;
+	/// <summary>%LOCALAPPDATA%\VznBooster: settings, logs and backups.</summary>
+	public static string DataDirectory { get; } =
+		Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VznBooster");
 
-    protected override async void OnStartup(StartupEventArgs e)
-    {
-        base.OnStartup(e);
+	private MainViewModel? _mainViewModel;
 
-        // Mantém o aplicativo aberto enquanto a licença é verificada.
-        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+	protected override void OnStartup(StartupEventArgs e)
+	{
+		base.OnStartup(e);
+		DispatcherUnhandledException += OnDispatcherUnhandledException;
+		TaskScheduler.UnobservedTaskException += (_, args) =>
+		{
+			LogCrash(args.Exception);
+			args.SetObserved();
+		};
 
-        DispatcherUnhandledException += (_, args) =>
-        {
-            LogCrash(args.Exception);
-            ShowError(args.Exception);
-            args.Handled = true;
-        };
+		var settings = new SettingsService(new SettingsStore(Path.Combine(DataDirectory, "settings.json")));
+		Loc.Instance.SetLanguage(settings.Current.Language);
+		settings.Changed += () => Loc.Instance.SetLanguage(settings.Current.Language);
 
-        var baseDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "VznBooster");
+		RemoveLegacyLicenseFile();
 
-        // ---------- LICENÇA ----------
-        _license = new LicenseService(baseDir);
+		var privacy = new PrivacyService(settings);
+		var log = new JsonlOperationLog(Path.Combine(DataDirectory, "logs", "operations.jsonl"));
+		var backups = new BackupStore(Path.Combine(DataDirectory, "backups"));
+		var hardwareInfo = new TweakHardwareInfoProvider();
+		var elevation = new ElevationService();
+		var tweaks = new TweakEngine(new CurrentUserRegistry(), backups, log, null, hardwareInfo.Get, () => elevation.IsElevated);
+		var updates = new UpdateService();
+		var executor = new SystemOperationExecutor(new ProcessCommandRunner(), log, () => elevation.IsElevated);
+		var dns = new DnsChangeService(executor, backups, new SystemAdapterSource());
+		var startupRegistry = new WindowsStartupRegistry();
+		var startup = new StartupEngine(
+			startupRegistry,
+			new StartupEnumerator(startupRegistry, null, Environment.GetFolderPath(Environment.SpecialFolder.Startup)),
+			backups,
+			log);
 
-        _license.Client.SessionEnded += (_, args) => Dispatcher.Invoke(() =>
-        {
-            MessageBox.Show(
-                args.Message,
-                "VZN Booster — licença",
-                MessageBoxButton.OK,
-                MessageBoxImage.Warning);
+		var services = new AppServices(settings, privacy, log, backups, tweaks, elevation, dns, startup, updates)
+		{
+			ReportError = ShowError
+		};
+		services.ReportBackgroundError = ex =>
+		{
+			LogCrash(ex);
+			services.SetStatus(Loc.T("App.MonitorError", LogRedactor.Redact(DataMasker.MaskPath(ex.Message, Environment.UserName), out _)));
+		};
 
-            Shutdown();
-        });
+		_mainViewModel = new MainViewModel(services);
+		var window = new MainWindow { DataContext = _mainViewModel };
+		services.Confirm = request => new ConfirmDialog(request) { Owner = window }.ShowDialog() == true;
 
-        if (!await EnsureLicensedAsync(_license))
-        {
-            Shutdown();
-            return;
-        }
-        // -----------------------------
+		try
+		{
+			new WindowsAutoStartService().SetEnabled(settings.Current.StartWithWindows);
+		}
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+		{
+			LogCrash(ex);
+		}
 
-        var settings = new SettingsService(
-            new SettingsStore(Path.Combine(baseDir, "settings.json")));
+		MainWindow = window;
+		ShutdownMode = ShutdownMode.OnMainWindowClose;
+		window.Show();
+		if (settings.Current.StartMinimized)
+		{
+			window.WindowState = WindowState.Minimized;
+		}
+		_ = AutoCheckForUpdatesAsync(services);
+	}
 
-        var privacy = new PrivacyService(settings);
+	private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs args)
+	{
+		LogCrash(args.Exception);
+		ShowError(args.Exception);
+		args.Handled = true;
+	}
 
-        var log = new JsonlOperationLog(
-            Path.Combine(baseDir, "logs", "operations.jsonl"));
+	/// <summary>Older builds stored an activation key here. Licensing is gone, so the file is no longer needed.</summary>
+	private static void RemoveLegacyLicenseFile()
+	{
+		try
+		{
+			string path = Path.Combine(DataDirectory, "license.dat");
+			if (File.Exists(path))
+			{
+				File.Delete(path);
+			}
+		}
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+		{
+			LogCrash(ex);
+		}
+	}
 
-        var backups = new BackupStore(
-            Path.Combine(baseDir, "backups"));
+	private static async Task AutoCheckForUpdatesAsync(AppServices services)
+	{
+		try
+		{
+			await Task.Delay(TimeSpan.FromSeconds(8));
+			await UpdateFlows.CheckInteractivelyAsync(services, silentWhenUpToDate: true);
+		}
+		catch (Exception ex)
+		{
+			// Update checks are optional. A failure must never affect normal use.
+			LogCrash(ex);
+		}
+	}
 
-        var tweaks = new TweakEngine(
-            new CurrentUserRegistry(),
-            backups,
-            log);
+	private static void ShowError(Exception ex)
+	{
+		LogCrash(ex);
+		string text = LogRedactor.Redact(DataMasker.MaskPath(ex.Message, Environment.UserName), out _);
+		MessageBox.Show(Loc.T("App.Error", text, ex.GetType().Name), "VZN Booster", MessageBoxButton.OK, MessageBoxImage.Exclamation);
+	}
 
-        var elevation = new ElevationService();
-        var updates = new UpdateService();
+	internal static void LogCrash(Exception ex)
+	{
+		try
+		{
+			string dir = Path.Combine(DataDirectory, "logs");
+			Directory.CreateDirectory(dir);
+			File.AppendAllText(Path.Combine(dir, "crash.log"), $"[{DateTimeOffset.Now:O}] {ex}{Environment.NewLine}{Environment.NewLine}");
+		}
+		catch (Exception inner) when (inner is IOException or UnauthorizedAccessException)
+		{
+			// Nowhere left to report this. Ignore.
+		}
+	}
 
-        var dns = new DnsChangeService(
-            new SystemOperationExecutor(
-                new ProcessCommandRunner(),
-                log,
-                () => elevation.IsElevated),
-            backups,
-            new SystemAdapterSource());
-
-        var startupRegistry = new WindowsStartupRegistry();
-
-        var startup = new StartupEngine(
-            startupRegistry,
-            new StartupEnumerator(
-                startupRegistry,
-                userStartupFolder: Environment.GetFolderPath(
-                    Environment.SpecialFolder.Startup)),
-            backups,
-            log);
-
-        var services = new AppServices(
-            settings,
-            privacy,
-            log,
-            backups,
-            tweaks,
-            elevation,
-            dns,
-            startup,
-            updates)
-        {
-            ReportError = ShowError
-        };
-
-        var window = new MainWindow
-        {
-            DataContext = new MainViewModel(services)
-        };
-
-        services.Confirm = request =>
-            new ConfirmDialog(request)
-            {
-                Owner = window
-            }.ShowDialog() == true;
-
-        MainWindow = window;
-        ShutdownMode = ShutdownMode.OnMainWindowClose;
-        window.Show();
-
-        _ = AutoCheckForUpdatesAsync(services);
-    }
-
-    private static async Task<bool> EnsureLicensedAsync(
-        LicenseService license)
-    {
-        string? aviso = null;
-        var salva = license.LoadSavedKey();
-
-        if (salva is not null)
-        {
-            try
-            {
-                var (ok, msg) = await license.LoginAsync(
-                    salva,
-                    confirmMove: _ => false);
-
-                if (ok)
-                    return true;
-
-                aviso = msg;
-            }
-            catch (Exception ex)
-            {
-                LogCrash(ex);
-                aviso = "Sem conexão com o servidor de licenças. Verifique sua internet.";
-            }
-        }
-
-        return new LicenseWindow(
-            license,
-            salva,
-            aviso).ShowDialog() == true;
-    }
-
-    /// <summary>
-    /// Verifica atualizações em segundo plano após a interface inicializar.
-    /// </summary>
-    private static async Task AutoCheckForUpdatesAsync(AppServices services)
-    {
-        await Task.Delay(TimeSpan.FromSeconds(8));
-
-        try
-        {
-            await UpdateFlows.CheckInteractivelyAsync(
-                services,
-                silentWhenUpToDate: true);
-        }
-        catch (Exception ex)
-        {
-            LogCrash(ex);
-        }
-    }
-
-    /// <summary>
-    /// Exibe erros com caminhos e dados sensíveis mascarados.
-    /// </summary>
-    private static void ShowError(Exception ex)
-    {
-        var message = LogRedactor.Redact(
-            DataMasker.MaskPath(ex.Message, Environment.UserName),
-            out _);
-
-        MessageBox.Show(
-            $"Ocorreu um erro: {message}\n\n" +
-            $"Tipo: {ex.GetType().Name}\n" +
-            "Detalhes técnicos foram gravados em " +
-            "%LOCALAPPDATA%\\VznBooster\\logs\\crash.log.",
-            "VZN Booster",
-            MessageBoxButton.OK,
-            MessageBoxImage.Warning);
-    }
-
-    private static void LogCrash(Exception ex)
-    {
-        try
-        {
-            var dir = Path.Combine(
-                Environment.GetFolderPath(
-                    Environment.SpecialFolder.LocalApplicationData),
-                "VznBooster",
-                "logs");
-
-            Directory.CreateDirectory(dir);
-
-            File.AppendAllText(
-                Path.Combine(dir, "crash.log"),
-                $"[{DateTimeOffset.Now:O}] {ex}" +
-                $"{Environment.NewLine}{Environment.NewLine}");
-        }
-        catch (Exception logEx) when (
-            logEx is IOException or UnauthorizedAccessException)
-        {
-            // Não foi possível gravar o log.
-        }
-    }
-
-    protected override void OnExit(ExitEventArgs e)
-    {
-        _license?.Dispose();
-        base.OnExit(e);
-    }
+	protected override void OnExit(ExitEventArgs e)
+	{
+		_mainViewModel?.Shutdown();
+		base.OnExit(e);
+	}
 }

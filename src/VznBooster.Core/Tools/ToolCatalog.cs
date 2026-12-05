@@ -1,80 +1,43 @@
-using System.ComponentModel;
-using System.Diagnostics;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace VznBooster.Core.Tools;
 
-/// <summary>Atalho para uma ferramenta nativa do Windows. É só um atalho: o VZN Booster não reimplementa nem altera a ferramenta.</summary>
-public sealed record ToolShortcut(string Id, string Name, string Description, string Target, string Group);
-
 public static class ToolCatalog
 {
-    public const string Diagnostics = "Diagnóstico e monitoramento";
-    public const string Storage = "Armazenamento";
-    public const string Connectivity = "Rede e atualizações";
-    public const string Power = "Energia e dispositivos";
+	public const string Diagnostics = "Diagnostics and monitoring";
 
-    public static IReadOnlyList<string> GroupOrder { get; } = new[] { Diagnostics, Storage, Connectivity, Power };
+	public const string Storage = "Storage";
 
-    public static IReadOnlyList<ToolShortcut> Shortcuts { get; } = new[]
-    {
-        new ToolShortcut("taskmgr", "Gerenciador de Tarefas", "Processos, desempenho e inicialização.", "taskmgr.exe", Diagnostics),
-        new ToolShortcut("msinfo32", "Informações do sistema", "Resumo detalhado de hardware e software.", "msinfo32.exe", Diagnostics),
-        new ToolShortcut("resmon", "Monitor de Recursos", "CPU, memória, disco e rede por processo.", "resmon.exe", Diagnostics),
-        new ToolShortcut("perfmon", "Monitor de Desempenho", "Contadores de desempenho do Windows.", "perfmon.exe", Diagnostics),
-        new ToolShortcut("eventvwr", "Visualizador de Eventos", "Registros de eventos do Windows (somente consulta aqui).", "eventvwr.msc", Diagnostics),
-        new ToolShortcut("dxdiag", "Diagnóstico do DirectX", "Informações de vídeo, som e DirectX.", "dxdiag.exe", Diagnostics),
-        new ToolShortcut("diskmgmt", "Gerenciamento de Disco", "Volumes e partições. Cuidado: permite apagar partições.", "diskmgmt.msc", Storage),
-        new ToolShortcut("storagesense", "Armazenamento (Configurações)", "Uso de espaço e Sensor de Armazenamento do Windows.", "ms-settings:storagesense", Storage),
-        new ToolShortcut("cleanmgr", "Limpeza de Disco", "Ferramenta nativa de limpeza do Windows.", "cleanmgr.exe", Storage),
-        new ToolShortcut("netstatus", "Status da rede (Configurações)", "Estado e propriedades das conexões.", "ms-settings:network-status", Connectivity),
-        new ToolShortcut("winupdate", "Windows Update (Configurações)", "Atualizações do Windows. O VZN Booster nunca desativa atualizações.", "ms-settings:windowsupdate", Connectivity),
-        new ToolShortcut("powercfg", "Opções de Energia", "Planos de energia do Windows.", "powercfg.cpl", Power),
-        new ToolShortcut("devmgmt", "Gerenciador de Dispositivos", "Dispositivos e drivers instalados.", "devmgmt.msc", Power),
-        new ToolShortcut("mdsched", "Diagnóstico de Memória do Windows", "Testa a RAM. Pede para reiniciar o computador para executar o teste.", "mdsched.exe", Power),
-    };
+	public const string Connectivity = "Network and updates";
 
-    public static ToolShortcut? Find(string id) => Shortcuts.FirstOrDefault(t => t.Id == id);
-}
+	public const string Power = "Power and devices";
 
-public sealed record ToolLaunchResult(bool Success, string Message);
+	public static IReadOnlyList<string> GroupOrder { get; } = new string[4] { "Diagnostics and monitoring", "Storage", "Network and updates", "Power and devices" };
 
-/// <summary>Abre uma ferramenta da lista fixa (nunca um texto arbitrário), sem argumentos e sem elevar privilégios.</summary>
-public sealed class ToolLauncher
-{
-    private readonly Action<ProcessStartInfo> _start;
 
-    public ToolLauncher(Action<ProcessStartInfo>? start = null) => _start = start ?? (psi => Process.Start(psi)?.Dispose());
+	public static IReadOnlyList<ToolShortcut> Shortcuts { get; } = new ToolShortcut[14]
+	{
+		new ToolShortcut("taskmgr", "Task Manager", "Processes, performance and startup.", "taskmgr.exe", "Diagnostics and monitoring"),
+		new ToolShortcut("msinfo32", "System Information", "Detailed hardware and software summary.", "msinfo32.exe", "Diagnostics and monitoring"),
+		new ToolShortcut("resmon", "Resource Monitor", "CPU, memory, disk and network per process.", "resmon.exe", "Diagnostics and monitoring"),
+		new ToolShortcut("perfmon", "Performance Monitor", "Windows performance counters.", "perfmon.exe", "Diagnostics and monitoring"),
+		new ToolShortcut("eventvwr", "Event Viewer", "Windows event logs (view only here).", "eventvwr.msc", "Diagnostics and monitoring"),
+		new ToolShortcut("dxdiag", "DirectX Diagnostic Tool", "Display, sound and DirectX information.", "dxdiag.exe", "Diagnostics and monitoring"),
+		new ToolShortcut("diskmgmt", "Disk Management", "Volumes and partitions. Careful: it can delete partitions.", "diskmgmt.msc", "Storage"),
+		new ToolShortcut("storagesense", "Storage (Settings)", "Space usage and Windows Storage Sense.", "ms-settings:storagesense", "Storage"),
+		new ToolShortcut("cleanmgr", "Disk Cleanup", "Built-in Windows cleanup tool.", "cleanmgr.exe", "Storage"),
+		new ToolShortcut("netstatus", "Network status (Settings)", "Connection state and properties.", "ms-settings:network-status", "Network and updates"),
+		new ToolShortcut("winupdate", "Windows Update (Settings)", "Windows updates. VZN Booster never turns updates off.", "ms-settings:windowsupdate", "Network and updates"),
+		new ToolShortcut("powercfg", "Power Options", "Windows power plans.", "powercfg.cpl", "Power and devices"),
+		new ToolShortcut("devmgmt", "Device Manager", "Installed devices and drivers.", "devmgmt.msc", "Power and devices"),
+		new ToolShortcut("mdsched", "Windows Memory Diagnostic", "Tests your RAM. It asks to restart the computer to run the test.", "mdsched.exe", "Power and devices")
+	};
 
-    public ToolLaunchResult Launch(string toolId)
-    {
-        var tool = ToolCatalog.Find(toolId) ?? throw new ArgumentException($"Ferramenta desconhecida: {toolId}", nameof(toolId));
-        try
-        {
-            _start(new ProcessStartInfo(tool.Target) { UseShellExecute = true });
-            return new ToolLaunchResult(true, $"{tool.Name} aberto.");
-        }
-        catch (Win32Exception ex)
-        {
-            return new ToolLaunchResult(false, $"Não foi possível abrir {tool.Name} (código {ex.NativeErrorCode}). Ela pode não existir nesta edição do Windows.");
-        }
-        catch (InvalidOperationException)
-        {
-            return new ToolLaunchResult(false, $"Não foi possível abrir {tool.Name}.");
-        }
-    }
-}
 
-public static class OutputSummary
-{
-    /// <summary>Últimas linhas não vazias de uma saída de ferramenta (sem caracteres nulos), para exibir um resumo legível.</summary>
-    public static string LastLines(string? text, int maxLines = 12)
-    {
-        if (string.IsNullOrWhiteSpace(text)) return string.Empty;
-        var lines = text.Replace("\0", string.Empty)
-            .Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.RemoveEmptyEntries)
-            .Select(l => l.Trim())
-            .Where(l => l.Length > 0)
-            .ToList();
-        return string.Join("\n", lines.Skip(Math.Max(0, lines.Count - maxLines)));
-    }
+	public static ToolShortcut? Find(string id)
+	{
+		string id2 = id;
+		return Shortcuts.FirstOrDefault((ToolShortcut t) => t.Id == id2);
+	}
 }

@@ -1,66 +1,85 @@
+using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace VznBooster.Core.Commands;
 
-/// <summary>Executa um executável SEM shell, com ArgumentList, timeout e cancelamento. Nomes simples resolvem em System32.</summary>
 public sealed class ProcessCommandRunner : ICommandRunner
 {
-    public async Task<CommandResult> RunAsync(string fileName, IReadOnlyList<string> arguments, TimeSpan timeout, CancellationToken ct)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
-        ArgumentNullException.ThrowIfNull(arguments);
+	public async Task<CommandResult> RunAsync(string fileName, IReadOnlyList<string> arguments, TimeSpan timeout, CancellationToken ct)
+	{
+		ArgumentException.ThrowIfNullOrWhiteSpace(fileName, "fileName");
+		ArgumentNullException.ThrowIfNull(arguments, "arguments");
+		ProcessStartInfo processStartInfo = new ProcessStartInfo(Path.IsPathRooted(fileName) ? fileName : Path.Combine(Environment.SystemDirectory, fileName))
+		{
+			RedirectStandardOutput = true,
+			RedirectStandardError = true,
+			UseShellExecute = false,
+			CreateNoWindow = true
+		};
+		Encoding encoding = OemEncoding();
+		if (encoding != null)
+		{
+			processStartInfo.StandardOutputEncoding = encoding;
+			processStartInfo.StandardErrorEncoding = encoding;
+		}
+		foreach (string argument in arguments)
+		{
+			processStartInfo.ArgumentList.Add(argument);
+		}
+		Stopwatch sw = Stopwatch.StartNew();
+		using Process process = new Process
+		{
+			StartInfo = processStartInfo
+		};
+		process.Start();
+		Task<string> outTask = process.StandardOutput.ReadToEndAsync();
+		Task<string> errTask = process.StandardError.ReadToEndAsync();
+		using CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+		cts.CancelAfter(timeout);
+		bool timedOut = false;
+		try
+		{
+			await process.WaitForExitAsync(cts.Token).ConfigureAwait(continueOnCapturedContext: false);
+		}
+		catch (OperationCanceledException)
+		{
+			try
+			{
+				process.Kill(entireProcessTree: true);
+			}
+			catch (InvalidOperationException)
+			{
+			}
+			await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(continueOnCapturedContext: false);
+			if (ct.IsCancellationRequested)
+			{
+				throw;
+			}
+			timedOut = true;
+		}
+		string stdout = (await outTask.ConfigureAwait(continueOnCapturedContext: false)).Replace("\0", string.Empty);
+		string stdErr = (await errTask.ConfigureAwait(continueOnCapturedContext: false)).Replace("\0", string.Empty);
+		sw.Stop();
+		return new CommandResult(timedOut ? (-1) : process.ExitCode, stdout, stdErr, sw.Elapsed, timedOut);
+	}
 
-        var path = Path.IsPathRooted(fileName) ? fileName : Path.Combine(Environment.SystemDirectory, fileName);
-        var psi = new ProcessStartInfo(path)
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true
-        };
-        var enc = OemEncoding();
-        if (enc is not null) { psi.StandardOutputEncoding = enc; psi.StandardErrorEncoding = enc; }
-        foreach (var a in arguments) psi.ArgumentList.Add(a);
-
-        var sw = Stopwatch.StartNew();
-        using var process = new Process { StartInfo = psi };
-        process.Start();
-        var outTask = process.StandardOutput.ReadToEndAsync();
-        var errTask = process.StandardError.ReadToEndAsync();
-
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cts.CancelAfter(timeout);
-        var timedOut = false;
-        try
-        {
-            await process.WaitForExitAsync(cts.Token).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
-            await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
-            if (ct.IsCancellationRequested) throw;
-            timedOut = true;
-        }
-
-        // Algumas ferramentas (ex.: sfc.exe) escrevem em UTF-16; ao redirecionar, sobram caracteres nulos entre as letras.
-        var stdout = (await outTask.ConfigureAwait(false)).Replace("\0", string.Empty);
-        var stderr = (await errTask.ConfigureAwait(false)).Replace("\0", string.Empty);
-        sw.Stop();
-        return new CommandResult(timedOut ? -1 : process.ExitCode, stdout, stderr, sw.Elapsed, timedOut);
-    }
-
-    // Ferramentas de console do Windows escrevem na página de código OEM (ex.: 850), não em UTF-8.
-    private static Encoding? OemEncoding()
-    {
-        try
-        {
-            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-            var cp = CultureInfo.CurrentCulture.TextInfo.OEMCodePage;
-            return cp > 0 ? Encoding.GetEncoding(cp) : null;
-        }
-        catch (ArgumentException) { return null; }
-    }
+	private static Encoding? OemEncoding()
+	{
+		try
+		{
+			Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+			int oEMCodePage = CultureInfo.CurrentCulture.TextInfo.OEMCodePage;
+			return (oEMCodePage > 0) ? Encoding.GetEncoding(oEMCodePage) : null;
+		}
+		catch (ArgumentException)
+		{
+			return null;
+		}
+	}
 }

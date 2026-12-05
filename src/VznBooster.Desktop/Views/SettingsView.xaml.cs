@@ -1,8 +1,14 @@
+using System;
+using System.Windows;
 using System.Windows.Controls;
 
 namespace VznBooster.Desktop.Views;
 
 public partial class SettingsView : UserControl
 {
-    public SettingsView() => InitializeComponent();
+	public SettingsView()
+	{
+		InitializeComponent();
+	}
+
 }

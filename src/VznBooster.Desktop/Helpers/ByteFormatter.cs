@@ -4,5 +4,8 @@ namespace VznBooster.Desktop.Helpers;
 
 public static class ByteFormatter
 {
-    public static string Format(long bytes) => ByteSize.Format(bytes);
+	public static string Format(long bytes)
+	{
+		return ByteSize.Format(bytes);
+	}
 }

@@ -1,90 +1,135 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Windows.Threading;
 using VznBooster.Core.Privacy;
 using VznBooster.Core.Settings;
 
 namespace VznBooster.Desktop.Services;
 
-/// <summary>
-/// Política única de privacidade da interface. A ocultação é visual: os valores reais seguem disponíveis para os
-/// diagnósticos. A revelação é explícita e individual por categoria, e volta a ocultar sozinha conforme a configuração.
-/// </summary>
 public sealed class PrivacyService
 {
-    private readonly SettingsService _settings;
-    private readonly HashSet<SensitiveCategory> _revealed = new();
-    private readonly Dictionary<SensitiveCategory, DispatcherTimer> _timers = new();
+	private readonly SettingsService _settings;
 
-    public PrivacyService(SettingsService settings)
-    {
-        _settings = settings ?? throw new ArgumentNullException(nameof(settings));
-        _settings.Changed += () => HideAll();
-    }
+	private readonly HashSet<SensitiveCategory> _revealed = new HashSet<SensitiveCategory>();
 
-    public event Action? Changed;
+	private readonly Dictionary<SensitiveCategory, DispatcherTimer> _timers = new Dictionary<SensitiveCategory, DispatcherTimer>();
 
-    public bool IsRevealed(SensitiveCategory category) => _revealed.Contains(category);
+	public event Action? Changed;
 
-    private bool ShouldMask(SensitiveCategory category) =>
-        _settings.Current.HideSensitiveData && !_revealed.Contains(category);
+	public PrivacyService(SettingsService settings)
+	{
+		_settings = settings ?? throw new ArgumentNullException("settings");
+		_settings.Changed += delegate
+		{
+			HideAll();
+		};
+	}
 
-    public void Toggle(SensitiveCategory category)
-    {
-        if (_revealed.Contains(category)) Hide(category);
-        else Reveal(category);
-        Changed?.Invoke();
-    }
+	public bool IsRevealed(SensitiveCategory category)
+	{
+		return _revealed.Contains(category);
+	}
 
-    public void HideAll()
-    {
-        if (_revealed.Count == 0) return;
-        foreach (var c in _revealed.ToList()) Hide(c);
-        Changed?.Invoke();
-    }
+	private bool ShouldMask(SensitiveCategory category)
+	{
+		if (_settings.Current.HideSensitiveData)
+		{
+			return !_revealed.Contains(category);
+		}
+		return false;
+	}
 
-    /// <summary>Chamado ao trocar de seção: oculta tudo, exceto se o usuário escolheu manter visível durante a sessão.</summary>
-    public void OnNavigated()
-    {
-        if (_settings.Current.RevealMode != RevealMode.KeepForSession) HideAll();
-    }
+	public void Toggle(SensitiveCategory category)
+	{
+		if (_revealed.Contains(category))
+		{
+			Hide(category);
+		}
+		else
+		{
+			Reveal(category);
+		}
+		this.Changed?.Invoke();
+	}
 
-    public string Display(SensitiveCategory category, string? raw)
-    {
-        if (string.IsNullOrEmpty(raw)) return string.Empty;
-        if (!ShouldMask(category)) return raw;
-        return category switch
-        {
-            SensitiveCategory.IpAddress or SensitiveCategory.Gateway => DataMasker.MaskAddress(raw),
-            SensitiveCategory.MacAddress => DataMasker.MaskMac(raw),
-            SensitiveCategory.FilePath => DataMasker.MaskPath(raw, Environment.UserName),
-            _ => DataMasker.MaskName(raw)
-        };
-    }
+	public void HideAll()
+	{
+		if (_revealed.Count == 0)
+		{
+			return;
+		}
+		foreach (SensitiveCategory item in _revealed.ToList())
+		{
+			Hide(item);
+		}
+		this.Changed?.Invoke();
+	}
 
-    private void Reveal(SensitiveCategory category)
-    {
-        _revealed.Add(category);
-        if (_settings.Current.RevealMode != RevealMode.AutoHideAfterDelay) return;
+	public void OnNavigated()
+	{
+		if (_settings.Current.RevealMode != RevealMode.KeepForSession)
+		{
+			HideAll();
+		}
+	}
 
-        StopTimer(category);
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(_settings.Current.RevealSeconds) };
-        timer.Tick += (_, _) =>
-        {
-            Hide(category);
-            Changed?.Invoke();
-        };
-        _timers[category] = timer;
-        timer.Start();
-    }
+	public string Display(SensitiveCategory category, string? raw)
+	{
+		if (string.IsNullOrEmpty(raw))
+		{
+			return string.Empty;
+		}
+		if (!ShouldMask(category))
+		{
+			return raw;
+		}
+		switch (category)
+		{
+		case SensitiveCategory.IpAddress:
+		case SensitiveCategory.Gateway:
+		case SensitiveCategory.PublicIp:
+			return DataMasker.MaskAddress(raw);
+		case SensitiveCategory.MacAddress:
+			return DataMasker.MaskMac(raw);
+		case SensitiveCategory.FilePath:
+			return DataMasker.MaskPath(raw, Environment.UserName);
+		default:
+			return DataMasker.MaskName(raw);
+		}
+	}
 
-    private void Hide(SensitiveCategory category)
-    {
-        _revealed.Remove(category);
-        StopTimer(category);
-    }
+	private void Reveal(SensitiveCategory category)
+	{
+		_revealed.Add(category);
+		if (_settings.Current.RevealMode == RevealMode.AutoHideAfterDelay)
+		{
+			StopTimer(category);
+			DispatcherTimer dispatcherTimer = new DispatcherTimer
+			{
+				Interval = TimeSpan.FromSeconds(_settings.Current.RevealSeconds)
+			};
+			dispatcherTimer.Tick += delegate
+			{
+				Hide(category);
+				this.Changed?.Invoke();
+			};
+			_timers[category] = dispatcherTimer;
+			dispatcherTimer.Start();
+		}
+	}
 
-    private void StopTimer(SensitiveCategory category)
-    {
-        if (!_timers.Remove(category, out var timer)) return;
-        timer.Stop();
-    }
+	private void Hide(SensitiveCategory category)
+	{
+		_revealed.Remove(category);
+		StopTimer(category);
+	}
+
+	private void StopTimer(SensitiveCategory category)
+	{
+		if (_timers.Remove(category, out DispatcherTimer value))
+		{
+			value.Stop();
+		}
+	}
 }

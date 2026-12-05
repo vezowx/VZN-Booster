@@ -1,295 +1,434 @@
+using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
+using System.Linq;
 using System.Security;
+using System.Threading;
+using System.Threading.Tasks;
 using VznBooster.Core.Backup;
 using VznBooster.Core.Logging;
 
 namespace VznBooster.Core.Tweaker;
 
-/// <summary>
-/// Fluxo de cada ajuste: ler o estado atual → backup do estado anterior → aplicar SOMENTE aquele ajuste → ler de novo e verificar →
-/// registrar. A reversão restaura o estado anterior salvo (inclusive "valor inexistente"), verifica e registra, e avisa se outro
-/// programa ou o usuário mudou o valor depois (conflito) antes de sobrescrever. Uma operação por vez.
-/// </summary>
 public sealed class TweakEngine
 {
-    public const string BackupOperation = "tweak.apply";
+	public const string BackupOperation = "tweak.apply";
 
-    private readonly IRegistryAccessor _registry;
-    private readonly BackupStore _backups;
-    private readonly IOperationLog _log;
-    private readonly Func<int> _windowsBuild;
-    private readonly SemaphoreSlim _gate = new(1, 1);
+	private readonly IRegistryAccessor _registry;
 
-    public TweakEngine(IRegistryAccessor registry, BackupStore backups, IOperationLog log, Func<int>? windowsBuild = null)
-    {
-        _registry = registry ?? throw new ArgumentNullException(nameof(registry));
-        _backups = backups ?? throw new ArgumentNullException(nameof(backups));
-        _log = log ?? throw new ArgumentNullException(nameof(log));
-        _windowsBuild = windowsBuild ?? (() => Environment.OSVersion.Version.Build);
-    }
+	private readonly BackupStore _backups;
 
-    public bool IsApplicable(TweakDefinition def, out string? reason)
-    {
-        var build = _windowsBuild();
-        if (def.MinBuild is { } min && build < min) { reason = $"Requer Windows build {min} ou superior."; return false; }
-        if (def.MaxBuild is { } max && build > max) { reason = def.CompatibilityNote ?? $"Não disponível neste Windows (build {build})."; return false; }
-        reason = null;
-        return true;
-    }
+	private readonly IOperationLog _log;
 
-    public TweakState GetState(TweakDefinition def)
-    {
-        ArgumentNullException.ThrowIfNull(def);
-        var applicable = IsApplicable(def, out var reason);
-        try
-        {
-            var snaps = ReadAll(def);
-            var matches = snaps.Select((s, i) => Matches(def.Changes[i], s)).ToList();
-            var status = matches.All(m => m) ? TweakStatus.Applied : matches.Any(m => m) ? TweakStatus.Partial : TweakStatus.NotApplied;
-            var values = def.Changes.Select((c, i) => $"{c.ValueName}: {snaps[i].Describe()}").ToList();
-            return new TweakState(def, applicable, reason, status, values);
-        }
-        catch (Exception ex) when (IsRegistryError(ex))
-        {
-            return new TweakState(def, applicable, reason ?? $"Estado atual indisponível ({ex.GetType().Name}).",
-                TweakStatus.Unknown, new[] { "indisponível" });
-        }
-    }
+	private readonly Func<int> _windowsBuild;
 
-    /// <summary>Backup mais recente em estado "Aplicado…" deste ajuste (o que a restauração usa).</summary>
-    public async Task<BackupRecord?> FindActiveBackupAsync(string tweakId, CancellationToken ct = default)
-    {
-        var all = await _backups.ListAsync(ct).ConfigureAwait(false);
-        return all.Where(r => r.Operation == BackupOperation
-                              && r.Before.TryGetValue("tweakId", out var id) && id == tweakId
-                              && r.Status.StartsWith("Aplicado", StringComparison.Ordinal))
-                  .OrderByDescending(r => r.CreatedUtc)
-                  .FirstOrDefault();
-    }
+	private readonly Func<TweakHardwareInfo>? _hardwareInfo;
 
-    // ------------------------------------------------------------------ aplicar
+	private readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
 
-    public async Task<TweakOutcome> ApplyAsync(string tweakId, bool userConfirmed, CancellationToken ct = default)
-    {
-        var def = TweakCatalog.Find(tweakId) ?? throw new ArgumentException($"Ajuste desconhecido: {tweakId}", nameof(tweakId));
-        if (!userConfirmed) return Result(TweakResultKind.Refused, "Confirmação explícita ausente; nada foi alterado.");
-        if (!IsApplicable(def, out var why)) return Result(TweakResultKind.Refused, why ?? "Ajuste indisponível neste Windows.");
+	private readonly Func<bool> _isElevated;
 
-        await _gate.WaitAsync(ct).ConfigureAwait(false);
-        try
-        {
-            var sw = Stopwatch.StartNew();
+	public TweakEngine(IRegistryAccessor registry, BackupStore backups, IOperationLog log, Func<int>? windowsBuild = null, Func<TweakHardwareInfo>? hardwareInfo = null, Func<bool>? isElevated = null)
+	{
+		_isElevated = isElevated ?? (() => false);
+		_registry = registry ?? throw new ArgumentNullException("registry");
+		_backups = backups ?? throw new ArgumentNullException("backups");
+		_log = log ?? throw new ArgumentNullException("log");
+		_windowsBuild = windowsBuild ?? ((Func<int>)(() => Environment.OSVersion.Version.Build));
+		_hardwareInfo = hardwareInfo;
+	}
 
-            ValueSnapshot[] before;
-            try { before = ReadAll(def); }
-            catch (Exception ex) when (IsRegistryError(ex))
-            {
-                var msg = $"Não foi possível ler o estado atual com segurança ({ex.GetType().Name}); nada foi alterado.";
-                await LogAsync("apply", def, Args(def, null), OperationResult.Failed, msg, null, false, sw.Elapsed).ConfigureAwait(false);
-                return Result(TweakResultKind.Failed, msg);
-            }
+	public TweakHardwareInfo? GetHardwareInfo()
+	{
+		return _hardwareInfo?.Invoke();
+	}
 
-            if (before.Select((s, i) => Matches(def.Changes[i], s)).All(m => m))
-                return Result(TweakResultKind.AlreadyApplied, "Este ajuste já está aplicado; nada foi alterado.");
+	public bool IsApplicable(TweakDefinition def, out string? reason)
+	{
+		int num = _windowsBuild();
+		int? minBuild = def.MinBuild;
+		if (minBuild.HasValue)
+		{
+			int valueOrDefault = minBuild.GetValueOrDefault();
+			if (num < valueOrDefault)
+			{
+				reason = $"Requires Windows build {valueOrDefault} or later.";
+				return false;
+			}
+		}
+		minBuild = def.MaxBuild;
+		if (minBuild.HasValue)
+		{
+			int valueOrDefault2 = minBuild.GetValueOrDefault();
+			if (num > valueOrDefault2)
+			{
+				reason = def.CompatibilityNote ?? $"Not available on this Windows (build {num}).";
+				return false;
+			}
+		}
+		reason = null;
+		return true;
+	}
 
-            var backupData = new Dictionary<string, string>
-            {
-                ["tweakId"] = def.Id,
-                ["tweakName"] = def.Name,
-                ["risk"] = def.Risk.ToString(),
-                ["restart"] = def.Restart.ToString()
-            };
-            for (var i = 0; i < def.Changes.Count; i++)
-            {
-                backupData[$"reg.{i}.path"] = def.Changes[i].KeyPath;
-                backupData[$"reg.{i}.name"] = def.Changes[i].ValueName;
-                backupData[$"reg.{i}.before"] = before[i].Encode();
-            }
-            var backup = await _backups.CreateAsync(BackupOperation, backupData,
-                "TweakEngine.RestoreAsync(backupId)", ct).ConfigureAwait(false);
+	public TweakState GetState(TweakDefinition def)
+	{
+		TweakDefinition def2 = def;
+		ArgumentNullException.ThrowIfNull(def2, "def");
+		string reason;
+		bool applicable = IsApplicable(def2, out reason);
+		try
+		{
+			ValueSnapshot[] snaps = ReadAll(def2);
+			List<bool> source = snaps.Select((ValueSnapshot s, int i) => Matches(def2.Changes[i], s)).ToList();
+			TweakStatus status = (source.All((bool m) => m) ? TweakStatus.Applied : (source.Any((bool m) => m) ? TweakStatus.Partial : TweakStatus.NotApplied));
+			List<string> currentValues = def2.Changes.Select((RegistryChange c, int i) => c.ValueName + ": " + snaps[i].Describe()).ToList();
+			return new TweakState(def2, applicable, reason, status, currentValues);
+		}
+		catch (Exception ex) when (IsRegistryError(ex))
+		{
+			return new TweakState(def2, applicable, reason ?? ("Current state unavailable (" + ex.GetType().Name + ")."), TweakStatus.Unknown, new string[1] { "unavailable" });
+		}
+	}
 
-            var written = new List<int>();
-            try
-            {
-                for (var i = 0; i < def.Changes.Count; i++)
-                {
-                    var c = def.Changes[i];
-                    _registry.Write(c.KeyPath, c.ValueName, c.Kind, c.Desired);
-                    written.Add(i);
-                }
-            }
-            catch (Exception ex) when (IsRegistryError(ex))
-            {
-                var rolledBack = TryRollback(def, before, written);
-                var status = rolledBack ? "Falhou; estado anterior restaurado" : "Falhou; estado parcial — verifique";
-                await _backups.CompleteAsync(backup.Id, new Dictionary<string, string>(), status, ct).ConfigureAwait(false);
-                var msg = rolledBack
-                    ? $"A aplicação falhou ({ex.GetType().Name}) e o estado anterior foi restaurado."
-                    : $"A aplicação falhou ({ex.GetType().Name}) e a restauração automática também falhou: verifique o ajuste manualmente.";
-                await LogAsync("apply", def, Args(def, null), OperationResult.Failed, msg, backup.Id, false, sw.Elapsed).ConfigureAwait(false);
-                return new TweakOutcome(TweakResultKind.Failed, msg, backup.Id, false, Array.Empty<string>());
-            }
+	public async Task<BackupRecord?> FindActiveBackupAsync(string tweakId, CancellationToken ct = default(CancellationToken))
+	{
+		string tweakId2 = tweakId;
+		string value;
+		return (from r in await _backups.ListAsync(ct).ConfigureAwait(continueOnCapturedContext: false)
+			where r.Operation == "tweak.apply" && r.Before.TryGetValue("tweakId", out value) && value == tweakId2 && r.Status.StartsWith("Applied", StringComparison.Ordinal)
+			orderby r.CreatedUtc descending
+			select r).FirstOrDefault();
+	}
 
-            ValueSnapshot[] after;
-            try { after = ReadAll(def); }
-            catch (Exception ex) when (IsRegistryError(ex)) { after = Array.Empty<ValueSnapshot>(); _ = ex; }
-            var verified = after.Length == def.Changes.Count && after.Select((s, i) => Matches(def.Changes[i], s)).All(m => m);
+	public async Task<TweakOutcome> ApplyAsync(string tweakId, bool userConfirmed, CancellationToken ct = default(CancellationToken))
+	{
+		TweakDefinition def = TweakCatalog.Find(tweakId) ?? throw new ArgumentException("Unknown tweak: " + tweakId, "tweakId");
+		if (!userConfirmed)
+		{
+			return Result(TweakResultKind.Refused, "Explicit confirmation missing. Nothing was changed.");
+		}
+		if (!IsApplicable(def, out string reason))
+		{
+			return Result(TweakResultKind.Refused, reason ?? "Tweak not available on this Windows.");
+		}
+		if (def.Retired)
+		{
+			return Result(TweakResultKind.Refused, "This tweak was replaced by a newer version. It can only be undone. Nothing was changed.");
+		}
+		if (def.NeedsAdmin && !_isElevated())
+		{
+			return Result(TweakResultKind.Refused, "This tweak sets a user policy, which needs administrator rights. Restart VZN Booster as administrator from Settings. Nothing was changed.");
+		}
+		await _gate.WaitAsync(ct).ConfigureAwait(continueOnCapturedContext: false);
+		try
+		{
+			Stopwatch sw = Stopwatch.StartNew();
+			ValueSnapshot[] before;
+			try
+			{
+				before = ReadAll(def);
+			}
+			catch (Exception ex) when (IsRegistryError(ex))
+			{
+				string msg = "Could not read the current state safely (" + ex.GetType().Name + "). Nothing was changed.";
+				await LogAsync("apply", def, Args(def, null), OperationResult.Failed, msg, null, restart: false, sw.Elapsed).ConfigureAwait(continueOnCapturedContext: false);
+				return Result(TweakResultKind.Failed, msg);
+			}
+			if (before.Select((ValueSnapshot s, int i) => Matches(def.Changes[i], s)).All((bool m) => m))
+			{
+				return Result(TweakResultKind.AlreadyApplied, "This tweak is already applied. Nothing was changed.");
+			}
+			Dictionary<string, string> dictionary = new Dictionary<string, string>
+			{
+				["tweakId"] = def.Id,
+				["tweakName"] = def.Name,
+				["risk"] = def.Risk.ToString(),
+				["restart"] = def.Restart.ToString()
+			};
+			for (int j = 0; j < def.Changes.Count; j++)
+			{
+				dictionary[$"reg.{j}.path"] = def.Changes[j].KeyPath;
+				dictionary[$"reg.{j}.name"] = def.Changes[j].ValueName;
+				dictionary[$"reg.{j}.before"] = before[j].Encode();
+			}
+			BackupRecord backup = await _backups.CreateAsync("tweak.apply", dictionary, "TweakEngine.RestoreAsync(backupId)", ct).ConfigureAwait(continueOnCapturedContext: false);
+			List<int> list = new List<int>();
+			try
+			{
+				for (int k = 0; k < def.Changes.Count; k++)
+				{
+					RegistryChange registryChange = def.Changes[k];
+					_registry.Write(registryChange.KeyPath, registryChange.ValueName, registryChange.Kind, registryChange.Desired);
+					list.Add(k);
+				}
+			}
+			catch (Exception ex2) when (IsRegistryError(ex2))
+			{
+				bool rolledBack = TryRollback(def, before, list);
+				string status = (rolledBack ? "Failed. Previous state restored" : "Failed. Partial state, check it");
+				await _backups.CompleteAsync(backup.Id, new Dictionary<string, string>(), status, ct).ConfigureAwait(continueOnCapturedContext: false);
+				string msg = (rolledBack ? ("Applying failed (" + ex2.GetType().Name + ") and the previous state was restored.") : ("Applying failed (" + ex2.GetType().Name + ") and the automatic restore also failed. Check the tweak manually."));
+				await LogAsync("apply", def, Args(def, null), OperationResult.Failed, msg, backup.Id, restart: false, sw.Elapsed).ConfigureAwait(continueOnCapturedContext: false);
+				return new TweakOutcome(TweakResultKind.Failed, msg, backup.Id, Verified: false, Array.Empty<string>());
+			}
+			ValueSnapshot[] after;
+			try
+			{
+				after = ReadAll(def);
+			}
+			catch (Exception ex3) when (IsRegistryError(ex3))
+			{
+				after = Array.Empty<ValueSnapshot>();
+			}
+			bool verified = after.Length == def.Changes.Count && after.Select((ValueSnapshot s, int i) => Matches(def.Changes[i], s)).All((bool m) => m);
+			Dictionary<string, string> dictionary2 = new Dictionary<string, string>
+			{
+				["verified"] = verified.ToString(),
+				["appliedUtc"] = DateTimeOffset.UtcNow.ToString("O")
+			};
+			for (int l = 0; l < after.Length; l++)
+			{
+				dictionary2[$"reg.{l}.after"] = after[l].Encode();
+			}
+			await _backups.CompleteAsync(backup.Id, dictionary2, verified ? "Applied and verified" : "Applied, verification failed", ct).ConfigureAwait(continueOnCapturedContext: false);
+			string text = def.Restart switch
+			{
+				RestartRequirement.SignOut => " Sign out of Windows and sign in again for the change to take effect.", 
+				RestartRequirement.Restart => " Restart the computer for the change to take effect.", 
+				_ => string.Empty, 
+			};
+			string text2 = $"before: [{string.Join("; ", before.Select((ValueSnapshot b) => b.Describe()))}] after: [{string.Join("; ", after.Select((ValueSnapshot a) => a.Describe()))}]";
+			string message = (verified ? ("Tweak applied and verified." + text) : "The registry was written, but reading it back did not confirm the new value.");
+			await LogAsync("apply", def, Args(def, null), (!verified) ? OperationResult.Failed : OperationResult.Success, message + " " + text2, backup.Id, def.Restart == RestartRequirement.Restart && verified, sw.Elapsed).ConfigureAwait(continueOnCapturedContext: false);
+			return new TweakOutcome((!verified) ? TweakResultKind.Failed : TweakResultKind.Success, message, backup.Id, verified, Array.Empty<string>());
+		}
+		finally
+		{
+			_gate.Release();
+		}
+	}
 
-            var afterData = new Dictionary<string, string>
-            {
-                ["verified"] = verified.ToString(),
-                ["appliedUtc"] = DateTimeOffset.UtcNow.ToString("O")
-            };
-            for (var i = 0; i < after.Length; i++) afterData[$"reg.{i}.after"] = after[i].Encode();
-            await _backups.CompleteAsync(backup.Id, afterData, verified ? "Aplicado e verificado" : "Aplicado, verificação falhou", ct)
-                .ConfigureAwait(false);
+	public async Task<TweakOutcome> RestoreAsync(string backupId, bool userConfirmed, bool overrideConflict = false, CancellationToken ct = default(CancellationToken))
+	{
+		if (!userConfirmed)
+		{
+			return Result(TweakResultKind.Refused, "Explicit confirmation missing. Nothing was changed.");
+		}
+		await _gate.WaitAsync(ct).ConfigureAwait(continueOnCapturedContext: false);
+		try
+		{
+			Stopwatch sw = Stopwatch.StartNew();
+			BackupRecord rec = await _backups.GetAsync(backupId, ct).ConfigureAwait(continueOnCapturedContext: false);
+			if ((object)rec == null || rec.Operation != "tweak.apply")
+			{
+				return Result(TweakResultKind.Refused, "Tweak backup not found.");
+			}
+			if (!rec.Before.TryGetValue("tweakId", out string value))
+			{
+				return Result(TweakResultKind.Refused, "Invalid backup: it does not identify the tweak.");
+			}
+			TweakDefinition def = TweakCatalog.Find(value);
+			if ((object)def == null)
+			{
+				return Result(TweakResultKind.Refused, "This backup belongs to a tweak that is no longer in the catalog.");
+			}
+			if (def.NeedsAdmin && !_isElevated())
+			{
+				return Result(TweakResultKind.Refused, "Undoing this tweak changes a user policy, which needs administrator rights. Restart VZN Booster as administrator from Settings. Nothing was changed.");
+			}
+			if (!rec.Status.StartsWith("Applied", StringComparison.Ordinal))
+			{
+				return Result(TweakResultKind.Refused, "This backup is in the state \"" + rec.Status + "\" and cannot be restored.");
+			}
+			ValueSnapshot[] before = new ValueSnapshot[def.Changes.Count];
+			for (int i = 0; i < def.Changes.Count; i++)
+			{
+				if (!rec.Before.TryGetValue($"reg.{i}.path", out string value2) || value2 != def.Changes[i].KeyPath || !rec.Before.TryGetValue($"reg.{i}.name", out string value3) || value3 != def.Changes[i].ValueName || !rec.Before.TryGetValue($"reg.{i}.before", out string value4))
+				{
+					return Result(TweakResultKind.Refused, "The backup does not match the tweak catalog. Nothing was changed.");
+				}
+				try
+				{
+					before[i] = ValueSnapshot.Decode(value4);
+				}
+				catch (FormatException)
+				{
+					return Result(TweakResultKind.Refused, "The backup contains an unreadable value. Nothing was changed.");
+				}
+			}
+			ValueSnapshot[] current;
+			try
+			{
+				current = ReadAll(def);
+			}
+			catch (Exception ex2) when (IsRegistryError(ex2))
+			{
+				string msg = "Could not read the current state safely (" + ex2.GetType().Name + "). Nothing was changed.";
+				await LogAsync("restore", def, Args(def, before), OperationResult.Failed, msg, rec.Id, restart: false, sw.Elapsed).ConfigureAwait(continueOnCapturedContext: false);
+				return Result(TweakResultKind.Failed, msg);
+			}
+			List<string> conflicts = new List<string>();
+			IReadOnlyDictionary<string, string> after = rec.After;
+			if (after != null)
+			{
+				for (int j = 0; j < def.Changes.Count; j++)
+				{
+					if (after.TryGetValue($"reg.{j}.after", out var value5) && !Equal(ValueSnapshot.Decode(value5), current[j]))
+					{
+						conflicts.Add($"{def.Changes[j].ValueName}: the current value ({current[j].Describe()}) differs from what VZN Booster applied ({ValueSnapshot.Decode(value5).Describe()}).");
+					}
+				}
+			}
+			if (conflicts.Count > 0 && !overrideConflict)
+			{
+				return new TweakOutcome(TweakResultKind.Conflict, "The value changed after it was applied (by another program or by you). Confirm again to overwrite it with the previous state.", rec.Id, Verified: false, conflicts);
+			}
+			Dictionary<string, string> dictionary = new Dictionary<string, string>(rec.After ?? new Dictionary<string, string>());
+			try
+			{
+				for (int k = 0; k < def.Changes.Count; k++)
+				{
+					Put(def.Changes[k], before[k]);
+				}
+			}
+			catch (Exception ex3) when (IsRegistryError(ex3))
+			{
+				dictionary["restore.utc"] = DateTimeOffset.UtcNow.ToString("O");
+				dictionary["restore.verified"] = bool.FalseString;
+				await _backups.CompleteAsync(rec.Id, dictionary, "Undo failed. Partial state, check it", ct).ConfigureAwait(continueOnCapturedContext: false);
+				string msg = "Undo failed (" + ex3.GetType().Name + "). The tweak may be partly undone. Check the current state.";
+				await LogAsync("restore", def, Args(def, before), OperationResult.Failed, msg, rec.Id, restart: false, sw.Elapsed).ConfigureAwait(continueOnCapturedContext: false);
+				return new TweakOutcome(TweakResultKind.Failed, msg, rec.Id, Verified: false, Array.Empty<string>());
+			}
+			bool verified;
+			try
+			{
+				verified = ReadAll(def).Select(Equal3(before)).All((bool x) => x);
+			}
+			catch (Exception ex4) when (IsRegistryError(ex4))
+			{
+				verified = false;
+			}
+			dictionary["restore.utc"] = DateTimeOffset.UtcNow.ToString("O");
+			dictionary["restore.verified"] = verified.ToString();
+			await _backups.CompleteAsync(rec.Id, dictionary, verified ? "Undone and verified" : "Undone, verification failed", ct).ConfigureAwait(continueOnCapturedContext: false);
+			string message = (verified ? "Tweak undone and verified." : "The undo command ran, but reading it back did not confirm the previous state.");
+			await LogAsync("restore", def, Args(def, before), (!verified) ? OperationResult.Failed : OperationResult.Success, message + " Restored state: [" + string.Join("; ", before.Select((ValueSnapshot b) => b.Describe())) + "]", rec.Id, restart: false, sw.Elapsed).ConfigureAwait(continueOnCapturedContext: false);
+			int kind = ((!verified) ? 4 : 0);
+			string id = rec.Id;
+			bool verified2 = verified;
+			object conflicts2;
+			if (conflicts.Count <= 0)
+			{
+				IReadOnlyList<string> readOnlyList = Array.Empty<string>();
+				conflicts2 = readOnlyList;
+			}
+			else
+			{
+				conflicts2 = conflicts;
+			}
+			return new TweakOutcome((TweakResultKind)kind, message, id, verified2, (IReadOnlyList<string>)conflicts2);
+		}
+		finally
+		{
+			_gate.Release();
+		}
+	}
 
-            var note = def.Restart switch
-            {
-                RestartRequirement.SignOut => " Encerre a sessão do Windows e entre de novo para que a mudança tenha efeito.",
-                RestartRequirement.Restart => " Reinicie o computador para que a mudança tenha efeito.",
-                _ => string.Empty
-            };
-            var summary = $"antes: [{string.Join("; ", before.Select(b => b.Describe()))}] depois: [{string.Join("; ", after.Select(a => a.Describe()))}]";
-            var message = verified
-                ? "Ajuste aplicado e verificado." + note
-                : "O registro foi escrito, mas a leitura posterior não confirmou o novo valor.";
-            await LogAsync("apply", def, Args(def, null), verified ? OperationResult.Success : OperationResult.Failed,
-                $"{message} {summary}", backup.Id, def.Restart == RestartRequirement.Restart && verified, sw.Elapsed).ConfigureAwait(false);
+	private ValueSnapshot[] ReadAll(TweakDefinition def)
+	{
+		return def.Changes.Select((RegistryChange c) => _registry.Read(c.KeyPath, c.ValueName)).ToArray();
+	}
 
-            return new TweakOutcome(verified ? TweakResultKind.Success : TweakResultKind.Failed, message, backup.Id, verified, Array.Empty<string>());
-        }
-        finally { _gate.Release(); }
-    }
+	private void Put(RegistryChange change, ValueSnapshot snapshot)
+	{
+		if (!snapshot.Exists)
+		{
+			_registry.Delete(change.KeyPath, change.ValueName);
+		}
+		else
+		{
+			_registry.Write(change.KeyPath, change.ValueName, snapshot.Kind.Value, snapshot.Value ?? string.Empty);
+		}
+	}
 
-    // ------------------------------------------------------------------ restaurar
+	private bool TryRollback(TweakDefinition def, ValueSnapshot[] before, List<int> written)
+	{
+		bool result = true;
+		foreach (int item in Enumerable.Reverse(written))
+		{
+			try
+			{
+				Put(def.Changes[item], before[item]);
+			}
+			catch (Exception ex) when (IsRegistryError(ex))
+			{
+				result = false;
+			}
+		}
+		return result;
+	}
 
-    public async Task<TweakOutcome> RestoreAsync(string backupId, bool userConfirmed, bool overrideConflict = false, CancellationToken ct = default)
-    {
-        if (!userConfirmed) return Result(TweakResultKind.Refused, "Confirmação explícita ausente; nada foi alterado.");
+	private static bool Matches(RegistryChange change, ValueSnapshot snap)
+	{
+		if (snap.Exists && snap.Kind == change.Kind)
+		{
+			return SameValue(change.Kind, snap.Value, change.Desired);
+		}
+		return false;
+	}
 
-        await _gate.WaitAsync(ct).ConfigureAwait(false);
-        try
-        {
-            var sw = Stopwatch.StartNew();
-            var rec = await _backups.GetAsync(backupId, ct).ConfigureAwait(false);
-            if (rec is null || rec.Operation != BackupOperation) return Result(TweakResultKind.Refused, "Backup de ajuste não encontrado.");
-            if (!rec.Before.TryGetValue("tweakId", out var tweakId)) return Result(TweakResultKind.Refused, "Backup inválido: não identifica o ajuste.");
-            var def = TweakCatalog.Find(tweakId);
-            if (def is null) return Result(TweakResultKind.Refused, "Este backup pertence a um ajuste que não existe mais no catálogo.");
-            if (!rec.Status.StartsWith("Aplicado", StringComparison.Ordinal))
-                return Result(TweakResultKind.Refused, $"Este backup está no estado \"{rec.Status}\" e não pode ser restaurado.");
+	private static bool Equal(ValueSnapshot a, ValueSnapshot b)
+	{
+		if (a.Exists == b.Exists && a.Kind == b.Kind)
+		{
+			if (a.Exists)
+			{
+				return SameValue(a.Kind.Value, a.Value, b.Value);
+			}
+			return true;
+		}
+		return false;
+	}
 
-            // O backup só pode restaurar exatamente os valores do catálogo (protege contra arquivo de backup adulterado).
-            var before = new ValueSnapshot[def.Changes.Count];
-            for (var i = 0; i < def.Changes.Count; i++)
-            {
-                if (!rec.Before.TryGetValue($"reg.{i}.path", out var path) || path != def.Changes[i].KeyPath
-                    || !rec.Before.TryGetValue($"reg.{i}.name", out var name) || name != def.Changes[i].ValueName
-                    || !rec.Before.TryGetValue($"reg.{i}.before", out var encoded))
-                    return Result(TweakResultKind.Refused, "O backup não corresponde ao catálogo de ajustes; nada foi alterado.");
-                try { before[i] = ValueSnapshot.Decode(encoded); }
-                catch (FormatException) { return Result(TweakResultKind.Refused, "O backup contém um valor ilegível; nada foi alterado."); }
-            }
+	private static Func<ValueSnapshot, int, bool> Equal3(ValueSnapshot[] expected)
+	{
+		ValueSnapshot[] expected2 = expected;
+		return (ValueSnapshot s, int i) => Equal(expected2[i], s);
+	}
 
-            ValueSnapshot[] current;
-            try { current = ReadAll(def); }
-            catch (Exception ex) when (IsRegistryError(ex))
-            {
-                var msg = $"Não foi possível ler o estado atual com segurança ({ex.GetType().Name}); nada foi alterado.";
-                await LogAsync("restore", def, Args(def, before), OperationResult.Failed, msg, rec.Id, false, sw.Elapsed).ConfigureAwait(false);
-                return Result(TweakResultKind.Failed, msg);
-            }
+	private static bool SameValue(RegKind kind, string? a, string? b)
+	{
+		if (kind != 0 || !long.TryParse(a, out var result) || !long.TryParse(b, out var result2))
+		{
+			return string.Equals(a, b, StringComparison.Ordinal);
+		}
+		return result == result2;
+	}
 
-            var conflicts = new List<string>();
-            if (rec.After is { } recorded)
-                for (var i = 0; i < def.Changes.Count; i++)
-                    if (recorded.TryGetValue($"reg.{i}.after", out var enc) && !Equal(ValueSnapshot.Decode(enc), current[i]))
-                        conflicts.Add($"{def.Changes[i].ValueName}: o valor atual ({current[i].Describe()}) é diferente do que o VZN Booster aplicou ({ValueSnapshot.Decode(enc).Describe()}).");
-            if (conflicts.Count > 0 && !overrideConflict)
-                return new TweakOutcome(TweakResultKind.Conflict,
-                    "O valor foi alterado depois da aplicação (por outro programa ou por você). Confirme novamente para sobrescrevê-lo com o estado anterior.",
-                    rec.Id, false, conflicts);
+	private static bool IsRegistryError(Exception ex)
+	{
+		if (ex is IOException || ex is UnauthorizedAccessException || ex is SecurityException || ex is NotSupportedException)
+		{
+			return true;
+		}
+		return false;
+	}
 
-            var keep = new Dictionary<string, string>(rec.After ?? new Dictionary<string, string>());
-            try
-            {
-                for (var i = 0; i < def.Changes.Count; i++) Put(def.Changes[i], before[i]);
-            }
-            catch (Exception ex) when (IsRegistryError(ex))
-            {
-                keep["restore.utc"] = DateTimeOffset.UtcNow.ToString("O");
-                keep["restore.verified"] = bool.FalseString;
-                await _backups.CompleteAsync(rec.Id, keep, "Reversão falhou; estado parcial — verifique", ct).ConfigureAwait(false);
-                var msg = $"A reversão falhou ({ex.GetType().Name}); o ajuste pode estar parcialmente revertido. Verifique o estado atual.";
-                await LogAsync("restore", def, Args(def, before), OperationResult.Failed, msg, rec.Id, false, sw.Elapsed).ConfigureAwait(false);
-                return new TweakOutcome(TweakResultKind.Failed, msg, rec.Id, false, Array.Empty<string>());
-            }
+	private static IReadOnlyList<string> Args(TweakDefinition def, ValueSnapshot[]? values)
+	{
+		ValueSnapshot[] values2 = values;
+		return def.Changes.Select((RegistryChange c, int i) => $"HKCU\\{c.KeyPath}\\{c.ValueName} = {((values2 == null) ? c.Desired : values2[i].Describe())}").ToList();
+	}
 
-            bool verified;
-            try { verified = ReadAll(def).Select(Equal3(before)).All(x => x); }
-            catch (Exception ex) when (IsRegistryError(ex)) { verified = false; _ = ex; }
+	private static TweakOutcome Result(TweakResultKind kind, string message)
+	{
+		return new TweakOutcome(kind, message, null, Verified: false, Array.Empty<string>());
+	}
 
-            keep["restore.utc"] = DateTimeOffset.UtcNow.ToString("O");
-            keep["restore.verified"] = verified.ToString();
-            await _backups.CompleteAsync(rec.Id, keep, verified ? "Revertido e verificado" : "Revertido, verificação falhou", ct).ConfigureAwait(false);
-
-            var message = verified ? "Ajuste revertido e verificado." : "O comando de reversão foi executado, mas a leitura posterior não confirmou o estado anterior.";
-            await LogAsync("restore", def, Args(def, before), verified ? OperationResult.Success : OperationResult.Failed,
-                $"{message} Estado restaurado: [{string.Join("; ", before.Select(b => b.Describe()))}]", rec.Id, false, sw.Elapsed).ConfigureAwait(false);
-            return new TweakOutcome(verified ? TweakResultKind.Success : TweakResultKind.Failed, message, rec.Id, verified,
-                conflicts.Count > 0 ? conflicts : Array.Empty<string>());
-        }
-        finally { _gate.Release(); }
-    }
-
-    // ------------------------------------------------------------------ utilitários
-
-    private ValueSnapshot[] ReadAll(TweakDefinition def) =>
-        def.Changes.Select(c => _registry.Read(c.KeyPath, c.ValueName)).ToArray();
-
-    private void Put(RegistryChange change, ValueSnapshot snapshot)
-    {
-        if (!snapshot.Exists) _registry.Delete(change.KeyPath, change.ValueName);
-        else _registry.Write(change.KeyPath, change.ValueName, snapshot.Kind!.Value, snapshot.Value ?? string.Empty);
-    }
-
-    private bool TryRollback(TweakDefinition def, ValueSnapshot[] before, List<int> written)
-    {
-        var ok = true;
-        foreach (var i in Enumerable.Reverse(written))
-        {
-            try { Put(def.Changes[i], before[i]); }
-            catch (Exception ex) when (IsRegistryError(ex)) { ok = false; }
-        }
-        return ok;
-    }
-
-    private static bool Matches(RegistryChange change, ValueSnapshot snap) =>
-        snap.Exists && snap.Kind == change.Kind && SameValue(change.Kind, snap.Value, change.Desired);
-
-    private static bool Equal(ValueSnapshot a, ValueSnapshot b) =>
-        a.Exists == b.Exists && a.Kind == b.Kind && (!a.Exists || SameValue(a.Kind!.Value, a.Value, b.Value));
-
-    private static Func<ValueSnapshot, int, bool> Equal3(ValueSnapshot[] expected) => (s, i) => Equal(expected[i], s);
-
-    private static bool SameValue(RegKind kind, string? a, string? b) =>
-        kind == RegKind.DWord && long.TryParse(a, out var x) && long.TryParse(b, out var y)
-            ? x == y
-            : string.Equals(a, b, StringComparison.Ordinal);
-
-    private static bool IsRegistryError(Exception ex) =>
-        ex is IOException or UnauthorizedAccessException or SecurityException or NotSupportedException or PlatformNotSupportedException;
-
-    private static IReadOnlyList<string> Args(TweakDefinition def, ValueSnapshot[]? values) =>
-        def.Changes.Select((c, i) =>
-            $@"HKCU\{c.KeyPath}\{c.ValueName} = {(values is null ? c.Desired : values[i].Describe())}").ToList();
-
-    private static TweakOutcome Result(TweakResultKind kind, string message) =>
-        new(kind, message, null, false, Array.Empty<string>());
-
-    private Task LogAsync(string verb, TweakDefinition def, IReadOnlyList<string> args, OperationResult result,
-        string summary, string? backupId, bool restart, TimeSpan duration) =>
-        _log.WriteAsync(new OperationLogEntry(Guid.NewGuid(), DateTimeOffset.UtcNow, "Tweaker", $"tweak.{verb}:{def.Id}",
-            null, args, null, summary, null, duration, result, restart, backupId, false), CancellationToken.None);
+	private Task LogAsync(string verb, TweakDefinition def, IReadOnlyList<string> args, OperationResult result, string summary, string? backupId, bool restart, TimeSpan duration)
+	{
+		return _log.WriteAsync(new OperationLogEntry(Guid.NewGuid(), DateTimeOffset.UtcNow, "Tweaker", "tweak." + verb + ":" + def.Id, null, args, null, summary, null, duration, result, restart, backupId, Redacted: false), CancellationToken.None);
+	}
 }

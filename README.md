@@ -1,101 +1,68 @@
-# ⚡ VZN BOOSTER
+# VZN Booster
 
-### Seu PC. Seu desempenho. Seu controle.
+A Windows 10 and 11 utility to monitor your PC, clean safe caches, apply reversible tweaks and diagnose your network. It shows what each action changes, saves the previous state, and never promises FPS or ping gains.
 
-**Uma ferramenta para monitorar, personalizar e otimizar o Windows, com foco em desempenho, praticidade e uma experiência moderna para quem gosta de extrair o melhor do próprio PC.**
+[Download the latest release](https://github.com/vezowx/VZN-Booster/releases)
 
-<p align="center">
-  <a href="https://github.com/vezowx/VZN-Booster/releases">
-    <img src="https://img.shields.io/badge/⬇%20DOWNLOAD-LATEST%20RELEASE-7C5CFC?style=for-the-badge" alt="Baixar versão mais recente">
-  </a>
-  <a href="https://github.com/vezowx/VZN-Booster">
-    <img src="https://img.shields.io/badge/GitHub-VZN--Booster-181717?style=for-the-badge&logo=github" alt="Repositório GitHub">
-  </a>
-</p>
+## What it does
 
----
+| Page | What you get |
+|---|---|
+| Home | Live CPU and RAM, drives, connection and recommendations based on measured values |
+| Performance | Per-core CPU, memory, processes, disk activity, power plan switch with restore, working-set trimming with a measured result |
+| Network | Adapters, traffic, ping, DNS comparison and reversible DNS change (Cloudflare, Google, Quad9, Control D, AdGuard), diagnostics, repairs, speed test, game latency estimates clearly labeled as estimates |
+| Cleaner | Scan first, then clean temp files, caches, shader caches, crash dumps and the Recycle Bin. Browser cleaning removes cache only, never passwords, cookies, history or profiles |
+| Tweaker | Documented registry tweaks in 12 categories, each with what it changes, why, drawbacks, compatibility, a backup of the original value and verification |
+| Hardware | Inventory from the registry and WMI, plus live sensors from LibreHardwareMonitor |
+| Startup | Enable and disable startup entries for your user, with backup and conflict detection |
+| Tools | Shortcuts to Windows tools, SFC and DISM checks |
+| Restore | Every backup the app created, with one-click restore and restore points |
+| Logs | Every operation with its parameters, result and duration, exportable with personal data masked |
 
-## 🚀 Sobre o projeto
+The app needs no account, key or network connection for normal use. Updates are checked against this project's release feed, and you can turn that off in Settings.
 
-O **VZN BOOSTER** é um projeto de otimização para Windows desenvolvido para reunir ferramentas de desempenho, monitoramento e personalização do sistema em um só lugar.
+## Principles
 
-A proposta é oferecer uma interface moderna, intuitiva e organizada, permitindo que o usuário tenha mais controle sobre o computador sem precisar navegar por dezenas de configurações diferentes do Windows.
+- Measure, don't guess. Values that were not read show as "unavailable", never as an estimate.
+- Every system change is reversible where Windows allows it. The original value is saved first and verified after.
+- No change to Defender, the firewall, SmartScreen, UAC, Windows Update or essential services.
+- Results depend on your hardware, drivers and Windows version. The app says so where it matters.
 
-Seja para jogar, trabalhar ou simplesmente manter o sistema organizado, o VZN BOOSTER busca tornar o gerenciamento do PC mais acessível.
+## Requirements
 
-## ✨ O que você encontrará
+- Windows 10 or 11, x64
+- Administrator rights only for actions that need them (DNS changes, network repairs, system caches, some sensors). The app runs without them and tells you when an action needs them.
 
-> Os recursos disponíveis dependem da versão publicada e do estágio de desenvolvimento do projeto.
+## Build from source
 
-- ⚡ **Desempenho:** ferramentas e ajustes voltados à configuração do sistema.
-- 📊 **Monitoramento de hardware:** informações sobre os componentes e o uso dos recursos do PC.
-- 🌐 **Network:** utilitários para consultar informações de rede e explorar configurações relacionadas à conectividade.
-- 🧹 **Cleaner:** ferramentas para ajudar a identificar e remover arquivos temporários.
-- 🛠️ **Tweaker:** ajustes personalizáveis do Windows, com atenção aos possíveis impactos de cada alteração.
-- 📋 **Logs:** organização de informações e registros para facilitar o acompanhamento das operações.
-- 🎮 **Foco em jogos:** recursos pensados para usuários que desejam configurar o PC para suas atividades e jogos favoritos.
-- 🎨 **Interface moderna:** experiência visual escura, navegação organizada e foco na usabilidade.
+You need the .NET 8 SDK.
 
-## 🎯 Nossa proposta
+```
+git clone https://github.com/vezowx/VZN-Booster.git
+cd VZN-Booster
+dotnet build VznBooster.sln -c Release
+dotnet test tests/VznBooster.Core.Tests
+dotnet run --project src/VznBooster.Desktop
+```
 
-O objetivo do VZN BOOSTER não é prometer FPS milagroso. É disponibilizar ferramentas úteis, informações claras e opções de configuração para que cada usuário possa entender melhor o próprio sistema.
+On Linux or macOS the solution builds with `-p:EnableWindowsTargeting=true` and the core tests run, but the app itself runs only on Windows.
 
-**Mais controle. Mais transparência. Menos complicação.**
+## Project layout
 
-Os resultados das otimizações podem variar conforme o hardware, os drivers, a versão do Windows, os programas em execução e as configurações já utilizadas.
+- `src/VznBooster.Core`: platform logic (monitoring, cleaning, tweaks, networking, backups, logging). No UI.
+- `src/VznBooster.Desktop`: WPF app (MVVM, views, localization).
+- `tests/VznBooster.Core.Tests`: xUnit tests with simulated registry, network, processes and Recycle Bin.
+- `docs/MANUAL-TESTS.md`: steps to check what only a real Windows PC can show.
+- `scripts/Publish-Velopack.ps1`: local release build.
 
-## 📥 Download e instalação
+## Data and privacy
 
-### Windows
+Settings, backups and logs live in `%LOCALAPPDATA%\VznBooster`. Logs mask IPs, MAC addresses, user names and secrets. Nothing is sent anywhere except the optional update check and the network tests you start yourself.
 
-1. Acesse a página oficial de [Releases](https://github.com/vezowx/VZN-Booster/releases).
-2. Abra a versão mais recente disponível.
-3. Confira os arquivos e as instruções daquela versão.
-4. Baixe o instalador ou pacote disponibilizado.
-5. Siga as instruções incluídas na publicação para executar o aplicativo.
+## Contributing
 
-**Importante:** se ainda não houver um instalador `.exe` disponível, consulte os arquivos e os requisitos indicados na versão publicada.
+See [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems as described in [SECURITY.md](SECURITY.md).
 
-## 🛡️ Segurança e transparência
+## License
 
-A segurança do seu computador é importante.
-
-- Leia a descrição de cada ajuste antes de aplicá-lo.
-- Faça backup dos arquivos importantes e considere criar um ponto de restauração antes de alterar configurações avançadas do sistema.
-- Algumas operações podem exigir privilégios de administrador.
-- Evite aplicar ajustes cujo funcionamento ou impacto você não compreenda.
-- Baixe o projeto exclusivamente pelo [repositório oficial](https://github.com/vezowx/VZN-Booster) e pela página de [Releases](https://github.com/vezowx/VZN-Booster/releases).
-
-O VZN BOOSTER está em desenvolvimento. A disponibilidade, a estabilidade e o comportamento dos recursos podem variar entre versões. Não aplique alterações no sistema sem entender seus possíveis efeitos.
-
-## 🧪 Desenvolvimento
-
-O projeto continua evoluindo com o objetivo de aprimorar os recursos, a interface, a compatibilidade e a experiência geral de utilização.
-
-Sugestões, relatos de bugs e ideias para novos recursos são bem-vindos!
-
-Encontrou algum problema? Abra uma [Issue no GitHub](https://github.com/vezowx/VZN-Booster/issues) e, se possível, informe:
-
-- A versão do VZN BOOSTER utilizada.
-- Sua versão do Windows.
-- O que você estava tentando fazer.
-- O que aconteceu e qual resultado esperava.
-
-## 🗺️ Acompanhe o projeto
-
-- **⬇️ [Baixar versões disponíveis](https://github.com/vezowx/VZN-Booster/releases)**
-- **💻 [Explorar o código-fonte](https://github.com/vezowx/VZN-Booster)**
-- **🐛 [Reportar um problema](https://github.com/vezowx/VZN-Booster/issues)**
-
-Se gostou da ideia, considere deixar uma ⭐ no repositório. Isso ajuda outras pessoas a descobrirem o projeto e incentiva seu desenvolvimento!
-
----
-
-<p align="center">
-  <b>⚡ VZN BOOSTER</b><br>
-  <i>Otimização, controle e uma nova experiência para o seu PC.</i>
-</p>
-
-<p align="center">
-  Desenvolvido por <a href="https://github.com/vezowx">vezowx</a>
-</p>
+MIT. See [LICENSE](LICENSE) and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

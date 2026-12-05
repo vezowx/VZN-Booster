@@ -1,3 +1,5 @@
+using System;
+using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -5,50 +7,59 @@ namespace VznBooster.Core.Settings;
 
 public sealed class SettingsStore
 {
-    private static readonly JsonSerializerOptions Json = new()
-    {
-        WriteIndented = true,
-        Converters = { new JsonStringEnumConverter() }
-    };
-    private readonly string _path;
+	private static readonly JsonSerializerOptions Json = new JsonSerializerOptions
+	{
+		WriteIndented = true,
+		Converters = { (JsonConverter)new JsonStringEnumConverter() }
+	};
 
-    public SettingsStore(string path)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        _path = path;
-    }
+	private readonly string _path;
 
-    /// <summary>Preenchido quando o arquivo existia mas não pôde ser lido (os padrões foram usados).</summary>
-    public string? LastLoadWarning { get; private set; }
+	public string? LastLoadWarning { get; private set; }
 
-    public AppSettings Load()
-    {
-        LastLoadWarning = null;
-        if (!File.Exists(_path)) return AppSettings.Default;
-        try
-        {
-            var loaded = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(_path), Json);
-            if (loaded is not null) return loaded.Normalize();
-            LastLoadWarning = "O arquivo de configurações estava vazio; os padrões foram usados.";
-        }
-        catch (JsonException)
-        {
-            LastLoadWarning = "O arquivo de configurações estava corrompido; os padrões foram usados.";
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            LastLoadWarning = "Não foi possível ler o arquivo de configurações; os padrões foram usados.";
-        }
-        return AppSettings.Default;
-    }
+	public SettingsStore(string path)
+	{
+		ArgumentException.ThrowIfNullOrWhiteSpace(path, "path");
+		_path = path;
+	}
 
-    public void Save(AppSettings settings)
-    {
-        ArgumentNullException.ThrowIfNull(settings);
-        var dir = Path.GetDirectoryName(Path.GetFullPath(_path));
-        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-        var tmp = _path + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(settings.Normalize(), Json));
-        File.Move(tmp, _path, overwrite: true);
-    }
+	public AppSettings Load()
+	{
+		LastLoadWarning = null;
+		if (!File.Exists(_path))
+		{
+			return AppSettings.Default;
+		}
+		try
+		{
+			AppSettings appSettings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(_path), Json);
+			if ((object)appSettings != null)
+			{
+				return appSettings.Normalize();
+			}
+			LastLoadWarning = "The settings file was empty. Defaults were used.";
+		}
+		catch (JsonException)
+		{
+			LastLoadWarning = "The settings file was corrupted. Defaults were used.";
+		}
+		catch (Exception ex2) when (((ex2 is IOException || ex2 is UnauthorizedAccessException) ? 1 : 0) != 0)
+		{
+			LastLoadWarning = "Could not read the settings file. Defaults were used.";
+		}
+		return AppSettings.Default;
+	}
+
+	public void Save(AppSettings settings)
+	{
+		ArgumentNullException.ThrowIfNull(settings, "settings");
+		string directoryName = Path.GetDirectoryName(Path.GetFullPath(_path));
+		if (!string.IsNullOrEmpty(directoryName))
+		{
+			Directory.CreateDirectory(directoryName);
+		}
+		string text = _path + ".tmp";
+		File.WriteAllText(text, JsonSerializer.Serialize(settings.Normalize(), Json));
+		File.Move(text, _path, overwrite: true);
+	}
 }

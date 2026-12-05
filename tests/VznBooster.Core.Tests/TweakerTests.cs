@@ -23,7 +23,7 @@ public class TweakCatalogTests
             Assert.False(string.IsNullOrWhiteSpace(t.UsefulWhen));
             Assert.False(string.IsNullOrWhiteSpace(t.SideEffects));
             Assert.NotEmpty(t.Changes);
-            Assert.False(t.NeedsAdmin);
+            Assert.Equal(t.Changes.Any(c => c.KeyPath.StartsWith(@"Software\Policies\")), t.NeedsAdmin);
             Assert.All(t.Changes, c =>
             {
                 Assert.False(c.KeyPath.StartsWith("HKEY", StringComparison.OrdinalIgnoreCase));
@@ -31,6 +31,54 @@ public class TweakCatalogTests
                 if (c.Kind == RegKind.DWord) Assert.True(long.TryParse(c.Desired, out _));
             });
         }
+    }
+
+    [Fact]
+    public void Every_category_has_tweaks_or_a_reason()
+    {
+        Assert.Equal(12, TweakCatalog.CategoryOrder.Count);
+        foreach (var category in TweakCatalog.CategoryOrder)
+        {
+            bool hasTweaks = TweakCatalog.Visible.Any(t => t.Category == category);
+            bool hasNote = TweakCatalog.CategoryNotes.ContainsKey(category);
+            Assert.True(hasTweaks ^ hasNote, category);
+        }
+    }
+
+    [Fact]
+    public void No_two_visible_tweaks_write_the_same_value()
+    {
+        var keys = TweakCatalog.Visible.SelectMany(t => t.Changes.Select(c => (c.KeyPath.ToLowerInvariant(), c.ValueName.ToLowerInvariant()))).ToList();
+        Assert.Equal(keys.Count, keys.Distinct().Count());
+    }
+
+    [Fact]
+    public void Retired_tweaks_stay_restorable_but_hidden()
+    {
+        var old = TweakCatalog.Find("privacy.searchsuggestions");
+        Assert.NotNull(old);
+        Assert.True(old!.Retired);
+        Assert.DoesNotContain(TweakCatalog.Visible, t => t.Id == old.Id);
+        Assert.All(TweakCatalog.Profiles, p => Assert.DoesNotContain(old.Id, p.TweakIds));
+    }
+
+    [Fact]
+    public void Existing_ids_keep_their_backup_layout()
+    {
+        // Backups from 1.5.x are matched by index, key and value name. These must never change.
+        var expected = new Dictionary<string, string[]>
+        {
+            ["gaming.gamemode"] = new[] { "AutoGameModeEnabled", "AllowAutoGameMode" },
+            ["gaming.gamedvr"] = new[] { "GameDVR_Enabled", "AppCaptureEnabled" },
+            ["gaming.mouseprecision"] = new[] { "MouseSpeed", "MouseThreshold1", "MouseThreshold2" },
+            ["gaming.keyboardrepeat"] = new[] { "KeyboardDelay", "KeyboardSpeed" },
+            ["privacy.searchsuggestions"] = new[] { "BingSearchEnabled", "DisableSearchBoxSuggestions" },
+            ["privacy.bgapps"] = new[] { "GlobalUserDisabled", "BackgroundAppGlobalToggle" },
+            ["privacy.startsuggestions"] = new[] { "SubscribedContent-338389Enabled" },
+        };
+        foreach (var (id, names) in expected)
+            Assert.Equal(names, TweakCatalog.Find(id)!.Changes.Select(c => c.ValueName).ToArray());
+        Assert.Equal(@"Software\Microsoft\Windows\CurrentVersion\Search", TweakCatalog.Find("privacy.searchsuggestions")!.Changes[1].KeyPath);
     }
 
     [Fact]
@@ -113,10 +161,10 @@ public class TweakEngineTests
         public BackupStore Backups { get; }
         public TweakEngine Engine { get; }
 
-        public Rig(int build = 19045)
+        public Rig(int build = 19045, bool elevated = false)
         {
             Backups = new BackupStore(_dir.Dir);
-            Engine = new TweakEngine(Reg, Backups, Log, () => build);
+            Engine = new TweakEngine(Reg, Backups, Log, () => build, isElevated: () => elevated);
         }
 
         public void Dispose() => _dir.Dispose();
@@ -206,7 +254,7 @@ public class TweakEngineTests
 
         var b = (await r.Backups.ListAsync()).Single();
         Assert.Equal(o.BackupId, b.Id);
-        Assert.Equal("Aplicado e verificado", b.Status);
+        Assert.Equal("Applied and verified", b.Status);
         Assert.Equal("DWord|1", b.Before["reg.0.before"]);
         Assert.Equal("DWord|0", b.After!["reg.0.after"]);
 
@@ -215,7 +263,7 @@ public class TweakEngineTests
         Assert.Equal("tweak.apply:" + Dvr, entry.Operation);
         Assert.Equal(OperationResult.Success, entry.Result);
         Assert.Equal(b.Id, entry.BackupId);
-        Assert.Contains("antes:", entry.StdOut);
+        Assert.Contains("before:", entry.StdOut);
     }
 
     [Fact]
@@ -235,7 +283,7 @@ public class TweakEngineTests
         using var r = new Rig();
         var o = await r.Engine.ApplyAsync(Anim, true);
         Assert.Equal(TweakResultKind.Success, o.Kind);
-        Assert.Contains("Encerre a sessão", o.Message);
+        Assert.Contains("Sign out", o.Message);
     }
 
     [Fact]
@@ -247,7 +295,7 @@ public class TweakEngineTests
         var o = await r.Engine.ApplyAsync(Dvr, true);
         Assert.Equal(TweakResultKind.Failed, o.Kind);
         Assert.False(o.Verified);
-        Assert.Equal("Aplicado, verificação falhou", (await r.Backups.ListAsync()).Single().Status);
+        Assert.Equal("Applied, verification failed", (await r.Backups.ListAsync()).Single().Status);
         Assert.Equal(OperationResult.Failed, r.Log.Entries.Single().Result);
     }
 
@@ -261,10 +309,10 @@ public class TweakEngineTests
         var o = await r.Engine.ApplyAsync(Dvr, true);
 
         Assert.Equal(TweakResultKind.Failed, o.Kind);
-        Assert.Contains("restaurado", o.Message);
+        Assert.Contains("restored", o.Message);
         Assert.Equal("1", r.Reg.Values[(@"System\GameConfigStore", "GameDVR_Enabled")].Value);
         Assert.Equal("1", r.Reg.Values[(@"Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled")].Value);
-        Assert.Equal("Falhou; estado anterior restaurado", (await r.Backups.ListAsync()).Single().Status);
+        Assert.Equal("Failed. Previous state restored", (await r.Backups.ListAsync()).Single().Status);
         Assert.Equal(OperationResult.Failed, r.Log.Entries.Single().Result);
     }
 
@@ -284,7 +332,7 @@ public class TweakEngineTests
         Assert.True(o.Verified);
         Assert.Equal((RegKind.String, "1"), r.Reg.Values[(@"Control Panel\Desktop\WindowMetrics", "MinAnimate")]);
         var b = (await r.Backups.ListAsync()).Single();
-        Assert.Equal("Revertido e verificado", b.Status);
+        Assert.Equal("Undone and verified", b.Status);
         Assert.Equal("tweak.restore:" + Anim, r.Log.Entries.Last().Operation);
     }
 
@@ -313,7 +361,7 @@ public class TweakEngineTests
         Assert.Equal(TweakResultKind.Conflict, conflict.Kind);
         Assert.Contains(conflict.Conflicts, c => c.Contains("GameDVR_Enabled"));
         Assert.Equal("0", r.Reg.Values[(@"Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled")].Value);   // nada foi revertido
-        Assert.Equal("Aplicado e verificado", (await r.Backups.ListAsync()).Single().Status);
+        Assert.Equal("Applied and verified", (await r.Backups.ListAsync()).Single().Status);
 
         var forced = await r.Engine.RestoreAsync(applied.BackupId!, true, overrideConflict: true);
         Assert.Equal(TweakResultKind.Success, forced.Kind);
@@ -331,7 +379,7 @@ public class TweakEngineTests
         var o = await r.Engine.RestoreAsync(applied.BackupId!, true);
 
         Assert.Equal(TweakResultKind.Failed, o.Kind);
-        Assert.Equal("Reversão falhou; estado parcial — verifique", (await r.Backups.ListAsync()).Single().Status);
+        Assert.Equal("Undo failed. Partial state, check it", (await r.Backups.ListAsync()).Single().Status);
         Assert.Equal(OperationResult.Failed, r.Log.Entries.Last().Result);
     }
 
@@ -370,7 +418,7 @@ public class TweakEngineTests
             ["reg.1.before"] = "DWord|1"
         };
         var fake = await r.Backups.CreateAsync(TweakEngine.BackupOperation, data, "x");
-        await r.Backups.CompleteAsync(fake.Id, new Dictionary<string, string>(), "Aplicado e verificado");
+        await r.Backups.CompleteAsync(fake.Id, new Dictionary<string, string>(), "Applied and verified");
 
         var o = await r.Engine.RestoreAsync(fake.Id, true);
 
@@ -394,5 +442,37 @@ public class TweakEngineTests
         var second = await r.Engine.ApplyAsync(Dvr, true);
         Assert.Equal(second.BackupId, (await r.Engine.FindActiveBackupAsync(Dvr))!.Id);
         Assert.Null(await r.Engine.FindActiveBackupAsync(Anim));
+    }
+
+    [Fact]
+    public async Task Policy_tweak_is_refused_without_admin_and_writes_nothing()
+    {
+        using var rig = new Rig();
+        var r = await rig.Engine.ApplyAsync("privacy.websearch", userConfirmed: true);
+        Assert.Equal(TweakResultKind.Refused, r.Kind);
+        Assert.Contains("administrator", r.Message);
+        Assert.Equal(0, rig.Reg.Writes);
+        Assert.Empty(await rig.Backups.ListAsync());
+    }
+
+    [Fact]
+    public async Task Policy_tweak_applies_and_restores_when_elevated()
+    {
+        using var rig = new Rig(elevated: true);
+        var r = await rig.Engine.ApplyAsync("privacy.websearch", userConfirmed: true);
+        Assert.Equal(TweakResultKind.Success, r.Kind);
+        Assert.Equal((RegKind.DWord, "1"), rig.Reg.Values[(@"Software\Policies\Microsoft\Windows\Explorer", "DisableSearchBoxSuggestions")]);
+        var back = await rig.Engine.RestoreAsync(r.BackupId!, userConfirmed: true);
+        Assert.Equal(TweakResultKind.Success, back.Kind);
+        Assert.Empty(rig.Reg.Values);
+    }
+
+    [Fact]
+    public async Task Retired_tweak_cannot_be_applied()
+    {
+        using var rig = new Rig();
+        var r = await rig.Engine.ApplyAsync("privacy.searchsuggestions", userConfirmed: true);
+        Assert.Equal(TweakResultKind.Refused, r.Kind);
+        Assert.Equal(0, rig.Reg.Writes);
     }
 }
