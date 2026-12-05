@@ -137,7 +137,7 @@ public static class CleanCategoryCatalog
 		IReadOnlyList<string> readOnlyList3 = Existing(list3.Distinct<string>(StringComparer.OrdinalIgnoreCase));
 		if (readOnlyList3.Count > 0)
 		{
-			list.Add(new CleanCategory("epic.webcache", "Epic Games Launcher — cache web", "Store interface cache. The launcher recreates it. Detects webcache* variants and does not touch installed games or saves.", readOnlyList3, "*", Recursive: true, NeedsAdmin: false, NeedsAppClosed: true, "Close the Epic Games Launcher before cleaning.", SelectedByDefault: false, "Applications", CleanRisk.Low, null, IsRecycleBin: false, new string[1] { "EpicGamesLauncher" }));
+			list.Add(new CleanCategory("epic.webcache", "Epic Games Launcher web cache", "Store interface cache. The launcher recreates it. Detects webcache* variants and does not touch installed games or saves.", readOnlyList3, "*", Recursive: true, NeedsAdmin: false, NeedsAppClosed: true, "Close the Epic Games Launcher before cleaning.", SelectedByDefault: false, "Applications", CleanRisk.Low, null, IsRecycleBin: false, new string[1] { "EpicGamesLauncher" }));
 		}
 	}
 
