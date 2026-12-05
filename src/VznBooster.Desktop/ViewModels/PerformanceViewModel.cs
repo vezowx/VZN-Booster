@@ -5,7 +5,6 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
-using System.Windows.Threading;
 using VznBooster.Core.Gaming;
 using VznBooster.Core.Hardware;
 using VznBooster.Core.Monitoring;
@@ -35,7 +34,19 @@ public sealed class PerformanceViewModel : PageViewModel
 
 	private readonly SemaphoreSlim _sensorGate = new SemaphoreSlim(1, 1);
 
-	private readonly DispatcherTimer _timer = new DispatcherTimer();
+	private readonly SamplingLoop _loop;
+
+	private static readonly TimeSpan SensorsEvery = TimeSpan.FromSeconds(1);
+
+	private static readonly TimeSpan DrivesEvery = TimeSpan.FromSeconds(10);
+
+	private DateTime _lastSensorsUtc;
+
+	private DateTime _lastDrivesUtc;
+
+	private SensorSnapshot? _lastSensors;
+
+	private IReadOnlyList<DriveSnapshot>? _lastDrives;
 
 	private readonly Dictionary<int, string?> _paths = new Dictionary<int, string>();
 
@@ -388,10 +399,7 @@ public sealed class PerformanceViewModel : PageViewModel
 		OptimizeMemoryCommand = new AsyncRelayCommand(OptimizeMemoryAsync, services.ReportError, () => !OptimizationBusy);
 		HighPerformanceCommand = new AsyncRelayCommand(EnableHighPerformanceAsync, services.ReportError, () => !OptimizationBusy);
 		RestorePowerPlanCommand = new AsyncRelayCommand(RestorePowerPlanAsync, services.ReportError, () => !OptimizationBusy && Guid.TryParse(base.Services.Settings.Current.PreviousPowerPlanGuid, out var _));
-		_timer.Tick += async delegate
-		{
-			await TickAsync();
-		};
+		_loop = CreateMonitorLoop(_ => SampleAsync());
 	}
 
 	public override void OnActivated()
@@ -410,19 +418,48 @@ public sealed class PerformanceViewModel : PageViewModel
 		CpuText = Loc.T("Home.Measuring");
 		RamText = Loc.T("Home.Measuring");
 		Cores.Clear();
-		_timer.Interval = TimeSpan.FromSeconds(Math.Max(1, base.Services.Settings.Current.MonitorIntervalSeconds));
-		TickAsync();
-		_timer.Start();
+		_lastSensorsUtc = DateTime.MinValue;
+		_lastDrivesUtc = DateTime.MinValue;
+		_lastSensors = null;
+		_lastDrives = null;
+		_loop.Start();
 	}
 
 	public override void OnDeactivated()
 	{
-		_timer.Stop();
-		_disk.Dispose();
-		DisposeSensorsAsync();
+		_ = StopSamplingAsync();
 	}
 
+	/// <summary>Waits for the sample in flight before releasing the counters and the sensor driver it uses.</summary>
+	private async Task StopSamplingAsync()
+	{
+		try
+		{
+			await _loop.StopAsync();
+			if (_loop.IsRunning)
+			{
+				return; // The page was opened again while stopping.
+			}
+			_disk.Dispose();
+			await DisposeSensorsAsync();
+		}
+		catch (Exception ex)
+		{
+			base.Services.ReportBackgroundError(ex);
+		}
+	}
+
+	/// <summary>A one-off refresh, for example after a memory optimization. Errors go to the caller.</summary>
 	private async Task TickAsync()
+	{
+		if (_sampling)
+		{
+			return;
+		}
+		await SampleAsync();
+	}
+
+	private async Task SampleAsync()
 	{
 		if (_sampling)
 		{
@@ -431,13 +468,28 @@ public sealed class PerformanceViewModel : PageViewModel
 		_sampling = true;
 		try
 		{
-			bool sampleProcesses = DateTime.UtcNow - _lastProcessSampleUtc >= TimeSpan.FromSeconds(2.0);
-			(CpuTimes Total, IReadOnlyList<CpuTimes> Cores, IReadOnlyList<ProcessorFrequency> Freq, MemorySnapshot Mem, DiskActivitySnapshot Disk, IReadOnlyList<DriveSnapshot> Drives, IReadOnlyList<ProcessSnapshot> Procs) data = await Task.Run(() => (Total: _sampler.ReadCpuTimes(), Cores: _sampler.ReadPerCoreCpuTimes(), Freq: _sampler.ReadProcessorFrequencies(), Mem: _sampler.ReadMemory(), Disk: _disk.Read(), Drives: _sampler.ReadDrives(), Procs: sampleProcesses ? _processes.Sample() : null));
-			SensorSnapshot sensors = await ReadSensorsAsync();
+			DateTime start = DateTime.UtcNow;
+			// Processes, drives and LibreHardwareMonitor sensors cost far more than CPU and memory counters,
+			// so they keep their own slower cadence even when the interval is 250 ms.
+			bool sampleProcesses = start - _lastProcessSampleUtc >= TimeSpan.FromSeconds(2.0);
+			bool sampleDrives = _lastDrives == null || start - _lastDrivesUtc >= DrivesEvery;
+			bool sampleSensors = _lastSensors == null || start - _lastSensorsUtc >= SensorsEvery;
+			(CpuTimes Total, IReadOnlyList<CpuTimes> Cores, IReadOnlyList<ProcessorFrequency> Freq, MemorySnapshot Mem, DiskActivitySnapshot Disk, IReadOnlyList<DriveSnapshot> Drives, IReadOnlyList<ProcessSnapshot> Procs) data = await Task.Run(() => (Total: _sampler.ReadCpuTimes(), Cores: _sampler.ReadPerCoreCpuTimes(), Freq: _sampler.ReadProcessorFrequencies(), Mem: _sampler.ReadMemory(), Disk: _disk.Read(), Drives: sampleDrives ? _sampler.ReadDrives() : null, Procs: sampleProcesses ? _processes.Sample() : null));
+			if (data.Drives != null)
+			{
+				_lastDrives = data.Drives;
+				_lastDrivesUtc = start;
+			}
+			if (sampleSensors)
+			{
+				_lastSensors = await ReadSensorsAsync();
+				_lastSensorsUtc = start;
+			}
+			SensorSnapshot sensors = _lastSensors;
 			DateTime dateTime = (_lastSampleUtc = DateTime.UtcNow);
 			UpdateCpu(data.Total, data.Cores, data.Freq);
 			UpdateMemory(data.Mem);
-			UpdateDevices(sensors, data.Disk, data.Drives);
+			UpdateDevices(sensors, data.Disk, _lastDrives ?? Array.Empty<DriveSnapshot>());
 			IReadOnlyList<ProcessSnapshot> item = data.Procs;
 			if (item != null)
 			{
@@ -450,11 +502,6 @@ public sealed class PerformanceViewModel : PageViewModel
 				UpdateSelf();
 				RenderProcesses();
 			}
-		}
-		catch (Exception obj)
-		{
-			base.Services.ReportError(obj);
-			_timer.Stop();
 		}
 		finally
 		{

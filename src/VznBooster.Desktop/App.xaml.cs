@@ -61,6 +61,11 @@ public partial class App : Application
 		{
 			ReportError = ShowError
 		};
+		services.ReportBackgroundError = ex =>
+		{
+			LogCrash(ex);
+			services.SetStatus(Loc.T("App.MonitorError", LogRedactor.Redact(DataMasker.MaskPath(ex.Message, Environment.UserName), out _)));
+		};
 
 		_mainViewModel = new MainViewModel(services);
 		var window = new MainWindow { DataContext = _mainViewModel };
@@ -125,6 +130,7 @@ public partial class App : Application
 
 	private static void ShowError(Exception ex)
 	{
+		LogCrash(ex);
 		string text = LogRedactor.Redact(DataMasker.MaskPath(ex.Message, Environment.UserName), out _);
 		MessageBox.Show(Loc.T("App.Error", text, ex.GetType().Name), "VZN Booster", MessageBoxButton.OK, MessageBoxImage.Exclamation);
 	}

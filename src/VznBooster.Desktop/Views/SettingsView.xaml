@@ -45,6 +45,21 @@
       </Border>
       <Border Style="{StaticResource Card}">
         <StackPanel>
+          <TextBlock Style="{StaticResource SectionTitle}" Text="{loc:Tr Settings.Monitor.Title}" />
+          <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,16" TextWrapping="Wrap" Text="{loc:Tr Settings.Monitor.Desc}" />
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="90" />
+            </Grid.ColumnDefinitions>
+            <Slider Minimum="250" Maximum="5000" TickFrequency="250" IsSnapToTickEnabled="True" SmallChange="250" LargeChange="1000" AutomationProperties.Name="{loc:Tr Settings.Monitor.Title}" Value="{Binding MonitorIntervalMs, Mode=TwoWay}" />
+            <TextBlock Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding MonitorIntervalText}" />
+          </Grid>
+          <TextBlock Style="{StaticResource Muted}" FontSize="12" Margin="0,10,0,0" TextWrapping="Wrap" Text="{loc:Tr Settings.Monitor.Note}" />
+        </StackPanel>
+      </Border>
+      <Border Style="{StaticResource Card}">
+        <StackPanel>
           <TextBlock Style="{StaticResource SectionTitle}" Text="{loc:Tr Settings.Perm.Title}" />
           <TextBlock Style="{StaticResource Muted}" Margin="0,8,0,0" Text="{Binding ElevationText}" />
           <Button Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,16,0,0" Content="{loc:Tr Settings.RestartAdmin}" Command="{Binding RestartAsAdminCommand}" />

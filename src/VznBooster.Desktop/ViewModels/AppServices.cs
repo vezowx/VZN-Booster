@@ -38,6 +38,12 @@ public sealed class AppServices
 	};
 
 
+	/// <summary>Errors from background work such as live monitoring: logged and shown in the status bar, never as a dialog.</summary>
+	public Action<Exception> ReportBackgroundError { get; set; } = delegate
+	{
+	};
+
+
 	public Action<string> Navigate { get; set; } = delegate
 	{
 	};

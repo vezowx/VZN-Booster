@@ -6,7 +6,6 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows.Threading;
 using Microsoft.Win32;
 using VznBooster.Core.Hardware;
 using VznBooster.Core.Monitoring;
@@ -19,7 +18,10 @@ public sealed class HardwareViewModel : PageViewModel
 {
 	private const string LiveTitle = "Live sensors";
 
-	private readonly DispatcherTimer _timer = new DispatcherTimer();
+	private readonly SamplingLoop _loop;
+
+	/// <summary>LibreHardwareMonitor walks every sensor on each read, so this page never polls faster than once a second.</summary>
+	private static readonly TimeSpan SensorFloor = TimeSpan.FromSeconds(1);
 
 	private readonly ISystemSampler _sampler;
 
@@ -83,24 +85,27 @@ public sealed class HardwareViewModel : PageViewModel
 		UserName = new SensitiveField(services.Privacy, SensitiveCategory.UserName, () => Environment.UserName);
 		RefreshCommand = new AsyncRelayCommand(LoadAsync, services.ReportError, () => !_busy);
 		ExportCommand = new AsyncRelayCommand(ExportAsync, services.ReportError, () => !_busy && (object)_inventory != null);
-		_timer.Tick += delegate
-		{
-			TickAsync();
-		};
-		_timer.Interval = TimeSpan.FromSeconds(2.0);
+		_loop = CreateMonitorLoop(_ => TickAsync(), SensorFloor);
 	}
 
 	public override void OnActivated()
 	{
 		RefreshCommand.Execute(null);
-		TickAsync();
-		_timer.Start();
+		_loop.Start();
 	}
 
 	public override void OnDeactivated()
 	{
-		_timer.Stop();
-		DisposeSensorsAsync();
+		_ = StopSamplingAsync();
+	}
+
+	private async Task StopSamplingAsync()
+	{
+		await _loop.StopAsync();
+		if (!_loop.IsRunning)
+		{
+			await DisposeSensorsAsync();
+		}
 	}
 
 	private async Task LoadAsync()
@@ -115,7 +120,7 @@ public sealed class HardwareViewModel : PageViewModel
 			list.Insert(0, await ReadLiveAsync());
 			Render(snapshot);
 			_liveSection = Sections.FirstOrDefault((HardwareSectionViewModel s) => s.Title == "Live sensors");
-			Info = "Values marked \"unavailable\" were not obtained and are not estimated. Live sensors refresh every 2 seconds.";
+			Info = "Values marked \"unavailable\" were not obtained and are not estimated. Live sensors refresh at the monitoring interval from Settings, at most once per second.";
 		}
 		finally
 		{

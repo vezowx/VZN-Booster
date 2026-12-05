@@ -31,7 +31,14 @@ public sealed record AppSettings
 
 	public bool CloseToTray { get; init; }
 
-	public int MonitorIntervalSeconds { get; init; } = 1;
+	public const int MinMonitorIntervalMs = 250;
+
+	public const int MaxMonitorIntervalMs = 5000;
+
+	public const int DefaultMonitorIntervalMs = 5000;
+
+	/// <summary>How often live pages sample CPU, memory and sensors, in milliseconds (250 to 5000).</summary>
+	public int MonitorIntervalMs { get; init; } = DefaultMonitorIntervalMs;
 
 
 	public string? PreviousPowerPlanGuid { get; init; }
@@ -47,7 +54,7 @@ public sealed record AppSettings
 	public AppSettings Normalize() => this with
 	{
 		RevealSeconds = Math.Clamp(RevealSeconds, 5, 300),
-		MonitorIntervalSeconds = Math.Clamp(MonitorIntervalSeconds, 1, 10),
+		MonitorIntervalMs = MonitorIntervalMs <= 0 ? DefaultMonitorIntervalMs : Math.Clamp(MonitorIntervalMs, MinMonitorIntervalMs, MaxMonitorIntervalMs),
 		RevealMode = Enum.IsDefined(RevealMode) ? RevealMode : RevealMode.AutoHideAfterDelay,
 		UpdateMode = Enum.IsDefined(UpdateMode) ? UpdateMode : UpdateMode.Ask,
 		Language = string.IsNullOrWhiteSpace(Language) ? "en" : Language.Trim(),

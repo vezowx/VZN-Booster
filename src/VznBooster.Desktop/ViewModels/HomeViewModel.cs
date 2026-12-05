@@ -4,7 +4,6 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Input;
-using System.Windows.Threading;
 using VznBooster.Core.Logging;
 using VznBooster.Core.Monitoring;
 using VznBooster.Core.Networking;
@@ -24,7 +23,7 @@ public sealed class HomeViewModel : PageViewModel
 
 	private readonly PingTestService _ping = new PingTestService(new IcmpPingProbe());
 
-	private readonly DispatcherTimer _timer = new DispatcherTimer();
+	private readonly SamplingLoop _loop;
 
 	private readonly List<double> _cpuHistory = new List<double>();
 
@@ -40,7 +39,13 @@ public sealed class HomeViewModel : PageViewModel
 
 	private string? _gateway;
 
-	private int _ticks;
+	private DateTime _lastDrivesUtc;
+
+	private DateTime _lastRecommendationsUtc;
+
+	private static readonly TimeSpan DrivesEvery = TimeSpan.FromSeconds(30);
+
+	private static readonly TimeSpan RecommendationsEvery = TimeSpan.FromSeconds(10);
 
 	private string _cpuText = Loc.T("Home.Measuring");
 
@@ -234,10 +239,11 @@ public sealed class HomeViewModel : PageViewModel
 		int build = Environment.OSVersion.Version.Build;
 		OsText = $"Windows {((build >= 22000) ? "11" : "10")} (build {build})";
 		UptimeText = FormatUptime();
-		_timer.Tick += delegate
+		_loop = CreateMonitorLoop(_ =>
 		{
 			homeViewModel.OnTick();
-		};
+			return Task.CompletedTask;
+		});
 		MeasureLatencyCommand = new AsyncRelayCommand(MeasureLatencyAsync, services2.ReportError, () => homeViewModel._gateway != null);
 		GoNetworkCommand = new RelayCommand(delegate
 		{
@@ -261,16 +267,15 @@ public sealed class HomeViewModel : PageViewModel
 		_cpuHistory.Clear();
 		_ramHistory.Clear();
 		_lastCpu = null;
-		_ticks = 0;
+		_lastDrivesUtc = DateTime.UtcNow;
+		_lastRecommendationsUtc = DateTime.UtcNow;
 		CpuValues = Array.Empty<double>();
 		RamValues = Array.Empty<double>();
 		CpuText = Loc.T("Home.Measuring");
 		RamText = Loc.T("Home.Measuring");
 		UptimeText = FormatUptime();
 		UpdateCleanerText();
-		_timer.Interval = TimeSpan.FromSeconds(base.Services.Settings.Current.MonitorIntervalSeconds);
-		OnTick();
-		_timer.Start();
+		_loop.Start();
 		SafeAsync(RefreshDrivesAsync);
 		SafeAsync(RefreshNetworkAsync);
 		SafeAsync(RefreshActionsAsync);
@@ -278,7 +283,7 @@ public sealed class HomeViewModel : PageViewModel
 
 	public override void OnDeactivated()
 	{
-		_timer.Stop();
+		_ = _loop.StopAsync();
 	}
 
 	private void OnTick()
@@ -318,13 +323,15 @@ public sealed class HomeViewModel : PageViewModel
 			RamText = $"{memorySnapshot.UsedPercent:0}%";
 			RamDetail = Loc.T("Home.RamDetail", ByteFormatter.Format(memorySnapshot.UsedBytes), ByteFormatter.Format(memorySnapshot.TotalBytes));
 		}
-		_ticks++;
-		if (_ticks % 30 == 0)
+		DateTime now = DateTime.UtcNow;
+		if (now - _lastDrivesUtc >= DrivesEvery)
 		{
-			SafeAsync(RefreshDrivesAsync);
+			_lastDrivesUtc = now;
+			_ = SafeAsync(RefreshDrivesAsync);
 		}
-		if (_ticks % 10 == 0)
+		if (now - _lastRecommendationsUtc >= RecommendationsEvery)
 		{
+			_lastRecommendationsUtc = now;
 			RebuildRecommendations();
 		}
 	}

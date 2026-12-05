@@ -5,7 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
-using System.Windows.Threading;
+using VznBooster.Core.Monitoring;
 using VznBooster.Core.Networking;
 using VznBooster.Core.Privacy;
 using VznBooster.Desktop.Helpers;
@@ -22,7 +22,7 @@ public sealed class NetworkViewModel : PageViewModel
 
 	private readonly TrafficMonitor _traffic = new TrafficMonitor(new WindowsTrafficSource());
 
-	private readonly DispatcherTimer _trafficTimer;
+	private readonly SamplingLoop _trafficLoop;
 
 	private readonly WebPublicIpLookup _publicIpLookup = new WebPublicIpLookup();
 
@@ -260,24 +260,20 @@ public sealed class NetworkViewModel : PageViewModel
 		Dns = new DnsViewModel(services);
 		Gaming = new GamingViewModel(services);
 		Connectivity = new ConnectivityViewModel(services);
-		_trafficTimer = new DispatcherTimer
-		{
-			Interval = TimeSpan.FromSeconds(2.0)
-		};
-		_trafficTimer.Tick += TrafficTimer_Tick;
+		// Reading every interface plus the TCP table is heavier than a CPU counter, so traffic keeps a 1 s floor.
+		_trafficLoop = CreateMonitorLoop(_ => UpdateTrafficAsync(), TimeSpan.FromSeconds(1));
 	}
 
 	public override void OnActivated()
 	{
 		RefreshCommand.Execute(null);
 		Dns.RefreshCommand.Execute(null);
-		UpdateTraffic();
-		_trafficTimer.Start();
+		_trafficLoop.Start();
 	}
 
 	public override void OnDeactivated()
 	{
-		_trafficTimer.Stop();
+		_ = _trafficLoop.StopAsync();
 		_speedCts?.Cancel();
 	}
 
@@ -419,16 +415,6 @@ public sealed class NetworkViewModel : PageViewModel
 		PublicIpField.RefreshPublic();
 	}
 
-	private async void TrafficTimer_Tick(object? sender, EventArgs e)
-	{
-		await UpdateTrafficAsync();
-	}
-
-	private void UpdateTraffic()
-	{
-		UpdateTrafficAsync();
-	}
-
 	private async Task UpdateTrafficAsync()
 	{
 		if (_trafficSampling)
@@ -443,8 +429,8 @@ public sealed class NetworkViewModel : PageViewModel
 		}
 		catch (Exception ex)
 		{
-			_trafficTimer.Stop();
 			TrafficText = Loc.T("Net.TrafficFail", ex.GetType().Name);
+			throw; // The loop logs it once and retries with backoff.
 		}
 		finally
 		{

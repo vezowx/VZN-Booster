@@ -68,9 +68,9 @@ public class AppSettingsTests
     [Fact]
     public void Normalize_limita_valores()
     {
-        var n = (AppSettings.Default with { RevealSeconds = 9999, MonitorIntervalSeconds = 0 }).Normalize();
+        var n = (AppSettings.Default with { RevealSeconds = 9999, MonitorIntervalMs = 0 }).Normalize();
         Assert.Equal(300, n.RevealSeconds);
-        Assert.Equal(1, n.MonitorIntervalSeconds);
+        Assert.Equal(AppSettings.DefaultMonitorIntervalMs, n.MonitorIntervalMs);
         Assert.Equal(5, (AppSettings.Default with { RevealSeconds = 1 }).Normalize().RevealSeconds);
     }
 

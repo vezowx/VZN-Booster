@@ -266,6 +266,28 @@ public sealed class SettingsViewModel : PageViewModel
 		}
 	}
 
+	/// <summary>Bound to the slider, which reports doubles. Normalize snaps and clamps the value.</summary>
+	public double MonitorIntervalMs
+	{
+		get
+		{
+			return Current.MonitorIntervalMs;
+		}
+		set
+		{
+			int ms = (int)(Math.Round(value / 250.0) * 250.0);
+			Apply((AppSettings s) => s with
+			{
+				MonitorIntervalMs = ms
+			});
+			OnPropertyChanged("MonitorIntervalText");
+		}
+	}
+
+	public string MonitorIntervalText => FormatInterval(Current.MonitorIntervalMs);
+
+	internal static string FormatInterval(int ms) => ms < 1000 ? $"{ms} ms" : $"{ms / 1000.0:0.##} s";
+
 	public bool ReduceAnimations
 	{
 		get
@@ -386,6 +408,8 @@ public sealed class SettingsViewModel : PageViewModel
 		OnPropertyChanged("IsKeepSession");
 		OnPropertyChanged("ReduceAnimations");
 		OnPropertyChanged("SmoothScroll");
+		OnPropertyChanged("MonitorIntervalMs");
+		OnPropertyChanged("MonitorIntervalText");
 		OnPropertyChanged("IsUpdateAsk");
 		OnPropertyChanged("IsUpdateAuto");
 		OnPropertyChanged("IsUpdateOff");
