@@ -8,7 +8,7 @@ Status labels used below:
 - **Implemented, build checked**: code compiles (XAML included) but needs a run on Windows. Steps are in `docs/MANUAL-TESTS.md`.
 - **Proposed**: not done. Reason given.
 
-Nothing in this report was run on a Windows machine. The work was built and tested on Linux with the .NET 8 SDK (`-p:EnableWindowsTargeting=true`). WPF can't run there, so no screen was seen and no real registry, driver or network change was made.
+No feature in this report was tried by hand on a Windows PC. The work was built and tested on Linux with the .NET 8 SDK (`-p:EnableWindowsTargeting=true`). WPF can't run there, so no screen was seen and no real registry, driver or network change was made. CI also builds and runs the tests on a Windows runner.
 
 ## 1. Starting point
 
@@ -126,6 +126,7 @@ License compatibility: every dependency is MIT or Apache-2.0, except LibreHardwa
 
 - `dotnet build VznBooster.sln -p:EnableWindowsTargeting=true`: 0 errors.
 - `dotnet test tests/VznBooster.Core.Tests`: 278 passed, 0 failed.
+- GitHub Actions `ci.yml` on `windows-latest`: build and tests passed for every commit pushed in this pass (last: d026a95). This is a real Windows build, but tests still use simulated system access.
 - A few hundred compiler warnings, almost all nullable-reference warnings left by the decompiler (CS8600 and related). They don't change behavior. **Proposed**: clean them file by file.
 
 ## 15. Remaining work
